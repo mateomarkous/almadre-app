@@ -217,20 +217,41 @@ async function pedir(body){
 // Employee Central (sueldos): la copia vence a las 24 h, solo se muestra si la cuenta todavía tiene acceso
 // a EC según la última lista, y se borra apenas se detecta que el acceso fue quitado (y al «Salir»).
 const RAM = new Map(), EN_CURSO = new Map(), GUARDA = {nc:1, sol:1, stock:1, ec:1}, VENCE_EC = 24 * 3600000;
+// «Caja»: las copias grandes (pantallas y datos) van a IndexedDB, que en iPhone tiene mucho más lugar que el
+// localStorage (~5 MB). Si el teléfono no tiene IndexedDB, se usa el localStorage como antes.
+const caja = (() => {
+  const LS = {get: k => Promise.resolve(store.get(k) || undefined), set: (k, v) => { store.set(k, v); return Promise.resolve(); }, del: k => { store.del(k); return Promise.resolve(); },
+    borrarPrefijo: p => { try { Object.keys(localStorage).forEach(k => { if (k.indexOf(p) === 0) localStorage.removeItem(k); }); } catch(e) {} return Promise.resolve(); },
+    vaciar: () => Promise.resolve()};
+  if (!window.indexedDB) return LS;
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((ok, ko) => { const r = indexedDB.open('almadre', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }));
+  const tx = (m, f) => db().then(d => new Promise((ok, ko) => { const t = d.transaction('kv', m), q = f(t.objectStore('kv')); t.oncomplete = () => ok(q && q.result); t.onerror = () => ko(t.error); t.onabort = () => ko(t.error); }));
+  const c = {
+    get: k => tx('readonly', s => s.get(k)).then(v => v === undefined ? LS.get(k) : v, () => LS.get(k)),
+    set: (k, v) => tx('readwrite', s => s.put(v, k)).then(() => store.del(k), () => LS.set(k, v)),
+    del: k => { store.del(k); return tx('readwrite', s => s.delete(k)).catch(() => {}); },
+    borrarPrefijo: p => { LS.borrarPrefijo(p); return tx('readwrite', s => s.delete(IDBKeyRange.bound(p, p + '\uffff'))).catch(() => {}); },
+    vaciar: () => tx('readwrite', s => s.clear()).catch(() => {})
+  };
+  // pasa a la caja lo que había quedado en el localStorage
+  try { Object.keys(localStorage).filter(k => /^alm-(c|ui)-/.test(k)).forEach(k => { const v = localStorage.getItem(k); c.set(k, v); }); } catch(e) {}
+  return c;
+})();
 const sinAccesoEn = r => !!(r && (r.error === 'sinAcceso' || (typeof r.r === 'string' && /"sinAcceso"\s*:\s*true/.test(r.r))));
 function tieneEC(){ try { return JSON.parse(store.get(kApps()) || '[]').includes('ec'); } catch(e) { return false; } }
-function copiaGuardada(app, k){
+async function copiaGuardada(app, k){
   if (!GUARDA[app]) return null;
-  const v = store.get('alm-c-' + k); if (!v) return null;
+  const v = await caja.get('alm-c-' + k); if (!v) return null;
   if (app !== 'ec') return v;
   if (!tieneEC()) { borrarCopias('ec'); return null; }
   try { const o = JSON.parse(v); if (o && o.t && Date.now() - o.t < VENCE_EC) return o.d; } catch(e) {}
-  store.del('alm-c-' + k); return null;   // vencida o rota: se espera lo fresco
+  caja.del('alm-c-' + k); return null;   // vencida o rota: se espera lo fresco
 }
 const escribiendo = () => { try { const a = $('marco').contentDocument.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); } catch(e) { return false; } };
 function borrarCopias(app){
   [...RAM.keys()].forEach(k => { if (k.indexOf(app + '|') === 0) RAM.delete(k); });
-  try { Object.keys(localStorage).forEach(k => { if (k.indexOf('alm-c-' + app + '|') === 0) localStorage.removeItem(k); }); } catch(e) {}
+  caja.borrarPrefijo('alm-c-' + app + '|');
 }
 function leer(app, fn, args){   // trae de la planilla, sin pedir dos veces lo mismo al mismo tiempo
   const k = app + '|' + fn + '|' + JSON.stringify(args || []);
@@ -238,21 +259,21 @@ function leer(app, fn, args){   // trae de la planilla, sin pedir dos veces lo m
   const p = pedir({op:'run', app, fn, args}).then(r => {
     EN_CURSO.delete(k);
     if (sinAccesoEn(r)) { borrarCopias(app); return r; }
-    if (r && r.ok) { const t = JSON.stringify(r.r); RAM.set(k, t); if (GUARDA[app]) store.set('alm-c-' + k, app === 'ec' ? JSON.stringify({t:Date.now(), d:t}) : t); }
+    if (r && r.ok) { const t = JSON.stringify(r.r); RAM.set(k, t); if (GUARDA[app] && !(app === 'stock' && fn === 'apiInit')) caja.set('alm-c-' + k, app === 'ec' ? JSON.stringify({t:Date.now(), d:t}) : t); }   // Stock ya guarda su apiInit por su cuenta: no se duplica
     return r;
   }, e => { EN_CURSO.delete(k); throw e; });
   EN_CURSO.set(k, p); return p;
 }
-window.almCall = (app, fn, args, alActualizar) => {
+window.almCall = async (app, fn, args, alActualizar) => {
   if (app === 'eerr') return pedir({op:'run', app, fn, args});   // EE.RR. ya tiene su propia copia
   if (!LECTURA.test(fn)) return pedir({op:'run', app, fn, args}).then(r => { borrarCopias(app); return r; });
   const k = app + '|' + fn + '|' + JSON.stringify(args || []);
   try { const u = JSON.parse(store.get('alm-ult-' + app) || '[]').filter(x => x.k !== k); u.unshift({k, fn, args}); store.set('alm-ult-' + app, JSON.stringify(u.slice(0, 6))); } catch(e) {}
-  const copia = (app === 'ec' && !tieneEC()) ? (borrarCopias('ec'), null) : (RAM.get(k) || copiaGuardada(app, k));
+  const copia = (app === 'ec' && !tieneEC()) ? (borrarCopias('ec'), null) : (RAM.get(k) || await copiaGuardada(app, k));
   const fresco = leer(app, fn, args);
   if (!copia) return fresco;
   fresco.then(r => { if (r && r.ok && JSON.stringify(r.r) !== copia && alActualizar && !escribiendo()) alActualizar(r); }).catch(() => {});
-  return Promise.resolve({ok:true, r: JSON.parse(copia)});
+  return {ok:true, r: JSON.parse(copia)};
 };
 // Al entrar al inicio, se adelantan las lecturas que cada app hizo la última vez (así abren al instante)
 let ultimoAdelanto = 0;
@@ -316,12 +337,13 @@ function cargarApps(){
 // De a una por vez y como mucho cada 30 minutos, para no saturar al servidor
 async function precargar(ids){
   const ult = Number(store.get('alm-pre') || 0);
-  const faltan = ids.filter(id => !store.get('alm-ui-' + id));
+  const tiene = await Promise.all(ids.map(id => caja.get('alm-ui-' + id)));
+  const faltan = ids.filter((id, i) => !tiene[i]);
   if (!faltan.length && Date.now() - ult < 30 * 60000) return;
   store.set('alm-pre', String(Date.now()));
   for (const id of ids) {
-    const k = 'alm-ui-' + id; let c = null; try { c = JSON.parse(store.get(k) || 'null'); } catch(e) {}
-    try { const r = await pedir({op:'ui', app:id, v: c && c.v}); if (r && r.ok && r.html) store.set(k, JSON.stringify({v:r.v, html:r.html})); if (r && r.error === 'sinAcceso') store.del(k); } catch(e) {}
+    const k = 'alm-ui-' + id; let c = null; try { c = JSON.parse((await caja.get(k)) || 'null'); } catch(e) {}
+    try { const r = await pedir({op:'ui', app:id, v: c && c.v}); if (r && r.ok && r.html) await caja.set(k, JSON.stringify({v:r.v, html:r.html})); if (r && r.error === 'sinAcceso') caja.del(k); } catch(e) {}
   }
 }
 function mostrarHome(p){
@@ -332,6 +354,7 @@ function mostrarHome(p){
   $('av').innerHTML = p.picture ? '<img src="'+p.picture+'" alt="" referrerpolicy="no-referrer">' : nom[0].toUpperCase();
   let ids = null; try { ids = JSON.parse(store.get(kApps()) || 'null'); } catch(e) {}
   pintarApps(ids);
+  if (ids) adelantarDatos(ids);   // con la lista guardada, sin esperar al servidor (al abrir cada app igual se controla el acceso)
   cargarApps();
 }
 
@@ -426,17 +449,17 @@ async function abrir(a){
   $('cargando').querySelector('.spin').hidden = false;
   $('cargando').hidden = false; $('vista').hidden = false; limpiarMarco();
   history.pushState({app:a.id}, '', '#' + a.id);
-  const k = 'alm-ui-' + a.id; let c = null; try { c = JSON.parse(store.get(k) || 'null'); } catch(e) {}
+  const k = 'alm-ui-' + a.id; let c = null; try { c = JSON.parse((await caja.get(k)) || 'null'); } catch(e) {}
   const abierta = !!(c && c.html);
   if (abierta) mostrarApp(a, c.html);   // al instante con la pantalla guardada; los datos igual los controla la planilla
   let r;
   try { r = await pedir({op:'ui', app:a.id, v: c && c.v}); } catch(e) { r = {error:'red', msg:'Sin conexión. Probá de nuevo.'}; }
   if (r && r.error === 'sinAcceso') {
-    store.del(k); borrarCopias(a.id); cargarApps();
+    caja.del(k); borrarCopias(a.id); cargarApps();
     if (!$('vista').hidden) { limpiarMarco(); $('cargando').hidden = false; $('cmsg').textContent = r.msg; $('cargando').querySelector('.spin').hidden = true; }
     return;
   }
-  if (r && r.ok && r.html) { store.set(k, JSON.stringify({v:r.v, html:r.html})); if (!abierta && !$('vista').hidden) mostrarApp(a, r.html); return; }   // si cambió, la versión nueva queda para la próxima
+  if (r && r.ok && r.html) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); if (!abierta && !$('vista').hidden) mostrarApp(a, r.html); return; }   // si cambió, la versión nueva queda para la próxima
   if (!abierta) { $('cmsg').textContent = (r && r.msg) || 'No se pudo abrir.'; $('cargando').querySelector('.spin').hidden = true; }
 }
 function cerrarApp(){
@@ -460,7 +483,7 @@ function cuenta(){
   $('cambiar').onclick = () => { salirTodo(); irAGoogle(false); };
   $('salir').onclick = () => { salirTodo(); store.del('alm-email'); sh.hidden = true; mostrarLogin('Saliste de la app.'); };
 }
-function salirTodo(){ RAM.clear();   // borra sesión, pantallas y copias de datos de este celular (guarda solo mail, tema y orden de las apps)
+function salirTodo(){ RAM.clear(); caja.vaciar();   // borra sesión, pantallas y copias de datos de este celular (guarda solo mail, tema y orden de las apps)
   const guardar = {}; try { Object.keys(localStorage).forEach(k => { if (k === 'alm-email' || k === 'alm-theme' || k === 'alm-tema' || k.indexOf('alm-orden-') === 0) guardar[k] = localStorage.getItem(k); }); localStorage.clear(); } catch(e) {}
   Object.keys(guardar).forEach(k => store.set(k, guardar[k]));
 }   // borra sesión, pantallas y copias de datos de este celular
