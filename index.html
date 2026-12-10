@@ -210,21 +210,47 @@ async function pedir(body){
   if (r && r.error === 'sesion') { store.del('alm-ses'); irAGoogle(true); return new Promise(()=>{}); }
   return r;
 }
-// Datos de Notas de crédito y Solicitudes: se muestran al instante con la última copia del celular
-// y, apenas llega lo nuevo de la planilla, la app se actualiza sola (si la persona no está escribiendo).
-const AL_INSTANTE = {nc:['getDatos'], sol:['getDatos']};
+// ---------- Datos al instante ----------
+// Cada lectura (no las que guardan) se recuerda: la próxima vez la app abre al instante con esa copia
+// y, cuando llegan los datos nuevos de la planilla, se actualiza sola (si la persona no está escribiendo).
+// Al guardar algo, se borran las copias de esa app para que lo siguiente venga fresco.
+// Employee Central: la copia vive solo mientras la app está abierta (no se guarda en el celular).
+const RAM = new Map(), EN_CURSO = new Map(), GUARDA = {nc:1, sol:1, stock:1};
+const escribiendo = () => { try { const a = $('marco').contentDocument.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); } catch(e) { return false; } };
+function borrarCopias(app){
+  [...RAM.keys()].forEach(k => { if (k.indexOf(app + '|') === 0) RAM.delete(k); });
+  try { Object.keys(localStorage).forEach(k => { if (k.indexOf('alm-c-' + app + '|') === 0) localStorage.removeItem(k); }); } catch(e) {}
+}
+function leer(app, fn, args){   // trae de la planilla, sin pedir dos veces lo mismo al mismo tiempo
+  const k = app + '|' + fn + '|' + JSON.stringify(args || []);
+  if (EN_CURSO.has(k)) return EN_CURSO.get(k);
+  const p = pedir({op:'run', app, fn, args}).then(r => {
+    EN_CURSO.delete(k);
+    if (r && r.ok) { const t = JSON.stringify(r.r); RAM.set(k, t); if (GUARDA[app]) store.set('alm-c-' + k, t); }
+    return r;
+  }, e => { EN_CURSO.delete(k); throw e; });
+  EN_CURSO.set(k, p); return p;
+}
 window.almCall = (app, fn, args, alActualizar) => {
-  const fresco = pedir({op:'run', app, fn, args});
-  if (!(AL_INSTANTE[app] || []).includes(fn)) return fresco;
-  const k = 'alm-c-' + app + '-' + fn + '-' + JSON.stringify(args || []), copia = store.get(k);
-  fresco.then(r => {
-    if (!r || !r.ok) return;
-    const nuevo = JSON.stringify(r.r); if (nuevo === copia) return;
-    store.set(k, nuevo);
-    if (copia && alActualizar) { try { const d = $('marco').contentDocument, a = d && d.activeElement; if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) alActualizar(r); } catch(e) {} }
-  }).catch(() => {});
-  return copia ? Promise.resolve({ok:true, r: JSON.parse(copia)}) : fresco;
+  if (app === 'eerr') return pedir({op:'run', app, fn, args});   // EE.RR. ya tiene su propia copia
+  if (!LECTURA.test(fn)) return pedir({op:'run', app, fn, args}).then(r => { borrarCopias(app); return r; });
+  const k = app + '|' + fn + '|' + JSON.stringify(args || []);
+  try { const u = JSON.parse(store.get('alm-ult-' + app) || '[]').filter(x => x.k !== k); u.unshift({k, fn, args}); store.set('alm-ult-' + app, JSON.stringify(u.slice(0, 6))); } catch(e) {}
+  const copia = RAM.get(k) || (GUARDA[app] ? store.get('alm-c-' + k) : null);
+  const fresco = leer(app, fn, args);
+  if (!copia) return fresco;
+  fresco.then(r => { if (r && r.ok && JSON.stringify(r.r) !== copia && alActualizar && !escribiendo()) alActualizar(r); }).catch(() => {});
+  return Promise.resolve({ok:true, r: JSON.parse(copia)});
 };
+// Al entrar al inicio, se adelantan las lecturas que cada app hizo la última vez (así abren al instante)
+let ultimoAdelanto = 0;
+function adelantarDatos(ids){
+  if (Date.now() - ultimoAdelanto < 2 * 60000) return; ultimoAdelanto = Date.now();
+  ids.filter(id => id !== 'eerr').forEach(async id => {
+    let u = []; try { u = JSON.parse(store.get('alm-ult-' + id) || '[]'); } catch(e) {}
+    for (const x of u) { try { await leer(id, x.fn, x.args); } catch(e) {} }
+  });
+}
 function mostrarLogin(texto, err){
   $('home').hidden = true; $('login').hidden = false;
   $('msg').textContent = texto || ''; $('msg').className = 'msg' + (err ? ' err' : '');
@@ -268,6 +294,7 @@ function cargarApps(){
     if (!r || !r.ok) return;
     const antes = store.get(kApps()); store.set(kApps(), JSON.stringify(r.apps));
     if (antes !== JSON.stringify(r.apps) && $('vista').hidden && !arr) pintarApps(r.apps);
+    adelantarDatos(r.apps);
     precargar(r.apps);
   }).catch(() => { appsPend = null; if (!store.get(kApps())) pintarApps(APPS.map(a => a.id)); });
   return appsPend;
@@ -418,7 +445,7 @@ function cuenta(){
   $('cambiar').onclick = () => { salirTodo(); irAGoogle(false); };
   $('salir').onclick = () => { salirTodo(); store.del('alm-email'); sh.hidden = true; mostrarLogin('Saliste de la app.'); };
 }
-function salirTodo(){   // borra sesión, pantallas y copias de datos de este celular (guarda solo mail, tema y orden de las apps)
+function salirTodo(){ RAM.clear();   // borra sesión, pantallas y copias de datos de este celular (guarda solo mail, tema y orden de las apps)
   const guardar = {}; try { Object.keys(localStorage).forEach(k => { if (k === 'alm-email' || k === 'alm-theme' || k === 'alm-tema' || k.indexOf('alm-orden-') === 0) guardar[k] = localStorage.getItem(k); }); localStorage.clear(); } catch(e) {}
   Object.keys(guardar).forEach(k => store.set(k, guardar[k]));
 }   // borra sesión, pantallas y copias de datos de este celular
