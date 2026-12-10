@@ -406,7 +406,9 @@ function abrirDocs(){
 }
 $('dvolver').onclick = () => alInicio();
 // Abre una app: pide su pantalla a la puerta (solo llega si la cuenta tiene acceso) y la muestra adentro.
-const SHIM = app => '<script>(function(){var P=window.parent;function mk(ok,fail){return new Proxy({},{get:function(_,k){'
+// La app adentro vive en «about:srcdoc»: el navegador no la deja cambiar la dirección (#pestaña) y eso cortaba
+// los botones de abajo. Se ignora solo la dirección; todo lo demás sigue igual.
+const SHIM = app => '<script>(function(){try{var H=history,R=H.replaceState.bind(H),U=H.pushState.bind(H);H.replaceState=function(s,t){try{R(s,t)}catch(e){}};H.pushState=function(s,t){try{U(s,t)}catch(e){}};}catch(e){}var P=window.parent;function mk(ok,fail){return new Proxy({},{get:function(_,k){'
   + 'if(k==="withSuccessHandler")return function(f){return mk(f,fail);};if(k==="withFailureHandler")return function(f){return mk(ok,f);};if(k==="withUserObject")return function(){return mk(ok,fail);};'
   + 'return function(){var a=[].slice.call(arguments);P.almCall("'+app+'",k,a,function(r2){if(r2&&r2.ok&&ok)ok(r2.r);}).then(function(r){if(r&&r.ok){ok&&ok(r.r);}else{(fail||console.error)(new Error(r&&(r.msg||r.error)||"Error"));}},function(e){(fail||console.error)(e);});};}});}'
   + 'window.google={script:{run:mk(),host:{close:function(){}}}};document.documentElement.setAttribute("data-theme","'+tema()+'");})();<\/script>';
