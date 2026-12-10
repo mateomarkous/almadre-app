@@ -1,6 +1,6 @@
 // Guarda solo la "cáscara" de la app (íconos y esta página) para que abra rápido.
 // Los datos siempre vienen en vivo de las planillas de Almadre.
-const CACHE = 'almadre-app-v1';
+const CACHE = 'almadre-app-v2';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
