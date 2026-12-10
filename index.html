@@ -214,8 +214,19 @@ async function pedir(body){
 // Cada lectura (no las que guardan) se recuerda: la próxima vez la app abre al instante con esa copia
 // y, cuando llegan los datos nuevos de la planilla, se actualiza sola (si la persona no está escribiendo).
 // Al guardar algo, se borran las copias de esa app para que lo siguiente venga fresco.
-// Employee Central: la copia vive solo mientras la app está abierta (no se guarda en el celular).
-const RAM = new Map(), EN_CURSO = new Map(), GUARDA = {nc:1, sol:1, stock:1};
+// Employee Central (sueldos): la copia vence a las 24 h, solo se muestra si la cuenta todavía tiene acceso
+// a EC según la última lista, y se borra apenas se detecta que el acceso fue quitado (y al «Salir»).
+const RAM = new Map(), EN_CURSO = new Map(), GUARDA = {nc:1, sol:1, stock:1, ec:1}, VENCE_EC = 24 * 3600000;
+const sinAccesoEn = r => !!(r && (r.error === 'sinAcceso' || (typeof r.r === 'string' && /"sinAcceso"\s*:\s*true/.test(r.r))));
+function tieneEC(){ try { return JSON.parse(store.get(kApps()) || '[]').includes('ec'); } catch(e) { return false; } }
+function copiaGuardada(app, k){
+  if (!GUARDA[app]) return null;
+  const v = store.get('alm-c-' + k); if (!v) return null;
+  if (app !== 'ec') return v;
+  if (!tieneEC()) { borrarCopias('ec'); return null; }
+  try { const o = JSON.parse(v); if (o && o.t && Date.now() - o.t < VENCE_EC) return o.d; } catch(e) {}
+  store.del('alm-c-' + k); return null;   // vencida o rota: se espera lo fresco
+}
 const escribiendo = () => { try { const a = $('marco').contentDocument.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); } catch(e) { return false; } };
 function borrarCopias(app){
   [...RAM.keys()].forEach(k => { if (k.indexOf(app + '|') === 0) RAM.delete(k); });
@@ -226,7 +237,8 @@ function leer(app, fn, args){   // trae de la planilla, sin pedir dos veces lo m
   if (EN_CURSO.has(k)) return EN_CURSO.get(k);
   const p = pedir({op:'run', app, fn, args}).then(r => {
     EN_CURSO.delete(k);
-    if (r && r.ok) { const t = JSON.stringify(r.r); RAM.set(k, t); if (GUARDA[app]) store.set('alm-c-' + k, t); }
+    if (sinAccesoEn(r)) { borrarCopias(app); return r; }
+    if (r && r.ok) { const t = JSON.stringify(r.r); RAM.set(k, t); if (GUARDA[app]) store.set('alm-c-' + k, app === 'ec' ? JSON.stringify({t:Date.now(), d:t}) : t); }
     return r;
   }, e => { EN_CURSO.delete(k); throw e; });
   EN_CURSO.set(k, p); return p;
@@ -236,7 +248,7 @@ window.almCall = (app, fn, args, alActualizar) => {
   if (!LECTURA.test(fn)) return pedir({op:'run', app, fn, args}).then(r => { borrarCopias(app); return r; });
   const k = app + '|' + fn + '|' + JSON.stringify(args || []);
   try { const u = JSON.parse(store.get('alm-ult-' + app) || '[]').filter(x => x.k !== k); u.unshift({k, fn, args}); store.set('alm-ult-' + app, JSON.stringify(u.slice(0, 6))); } catch(e) {}
-  const copia = RAM.get(k) || (GUARDA[app] ? store.get('alm-c-' + k) : null);
+  const copia = (app === 'ec' && !tieneEC()) ? (borrarCopias('ec'), null) : (RAM.get(k) || copiaGuardada(app, k));
   const fresco = leer(app, fn, args);
   if (!copia) return fresco;
   fresco.then(r => { if (r && r.ok && JSON.stringify(r.r) !== copia && alActualizar && !escribiendo()) alActualizar(r); }).catch(() => {});
@@ -293,6 +305,7 @@ function cargarApps(){
     appsPend = null;
     if (!r || !r.ok) return;
     const antes = store.get(kApps()); store.set(kApps(), JSON.stringify(r.apps));
+    APPS.forEach(a => { if (a.id !== 'docs' && !r.apps.includes(a.id)) borrarCopias(a.id); });   // acceso quitado: fuera las copias
     if (antes !== JSON.stringify(r.apps) && $('vista').hidden && !arr) pintarApps(r.apps);
     adelantarDatos(r.apps);
     precargar(r.apps);
@@ -417,7 +430,7 @@ async function abrir(a){
   let r;
   try { r = await pedir({op:'ui', app:a.id, v: c && c.v}); } catch(e) { r = {error:'red', msg:'Sin conexión. Probá de nuevo.'}; }
   if (r && r.error === 'sinAcceso') {
-    store.del(k); cargarApps();
+    store.del(k); borrarCopias(a.id); cargarApps();
     if (!$('vista').hidden) { limpiarMarco(); $('cargando').hidden = false; $('cmsg').textContent = r.msg; $('cargando').querySelector('.spin').hidden = true; }
     return;
   }
