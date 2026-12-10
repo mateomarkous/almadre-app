@@ -1,6 +1,6 @@
 // Guarda solo la "cáscara" de la app (íconos y esta página) para que abra rápido.
 // Los datos siempre vienen en vivo de las planillas de Almadre.
-const CACHE = 'almadre-app-v2';
+const CACHE = 'almadre-app-v3';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // Google va directo
-  e.respondWith(fetch(e.request)
+  e.respondWith(fetch(e.request, {cache: 'no-cache'})   // siempre la última versión publicada
     .then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
     .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
 });
