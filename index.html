@@ -188,9 +188,20 @@ function sesion(){
   const ses = store.get('alm-ses'), p = store.get('alm-perfil');
   return ses && p ? {ses, p: JSON.parse(p)} : null;
 }
+// Lecturas: si la conexión falla (pasa en iPhone al cambiar de app o con mala señal), se reintenta solo.
+// Las acciones que guardan algo NO se reintentan, para no duplicarlas.
+const LECTURA = /^(getDatos|estadoProceso|getAccesos|apiInit|apiBootstrap|apiDashboard|apiStock|apiStockDia|apiRecent|apiSalidasCliente|apiPlanClientes|apiGet\w+)$/;
 async function api(body){
-  const r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
-  return r.json();
+  const reintentar = body.op !== 'run' || LECTURA.test(body.fn || '');
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
+      return await r.json();
+    } catch(e) {
+      if (!reintentar || i >= 2) throw new Error('No hay conexión con Almadre. Revisá internet y probá de nuevo.');
+      await new Promise(ok => setTimeout(ok, i ? 1500 : 600));
+    }
+  }
 }
 // Pide algo a la puerta con la sesión. Si la sesión venció, vuelve a entrar con Google.
 async function pedir(body){
@@ -199,7 +210,21 @@ async function pedir(body){
   if (r && r.error === 'sesion') { store.del('alm-ses'); irAGoogle(true); return new Promise(()=>{}); }
   return r;
 }
-window.almCall = (app, fn, args) => pedir({op:'run', app, fn, args});
+// Datos de Notas de crédito y Solicitudes: se muestran al instante con la última copia del celular
+// y, apenas llega lo nuevo de la planilla, la app se actualiza sola (si la persona no está escribiendo).
+const AL_INSTANTE = {nc:['getDatos'], sol:['getDatos']};
+window.almCall = (app, fn, args, alActualizar) => {
+  const fresco = pedir({op:'run', app, fn, args});
+  if (!(AL_INSTANTE[app] || []).includes(fn)) return fresco;
+  const k = 'alm-c-' + app + '-' + fn + '-' + JSON.stringify(args || []), copia = store.get(k);
+  fresco.then(r => {
+    if (!r || !r.ok) return;
+    const nuevo = JSON.stringify(r.r); if (nuevo === copia) return;
+    store.set(k, nuevo);
+    if (copia && alActualizar) { try { const d = $('marco').contentDocument, a = d && d.activeElement; if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) alActualizar(r); } catch(e) {} }
+  }).catch(() => {});
+  return copia ? Promise.resolve({ok:true, r: JSON.parse(copia)}) : fresco;
+};
 function mostrarLogin(texto, err){
   $('home').hidden = true; $('login').hidden = false;
   $('msg').textContent = texto || ''; $('msg').className = 'msg' + (err ? ' err' : '');
@@ -244,16 +269,20 @@ function cargarApps(){
     const antes = store.get(kApps()); store.set(kApps(), JSON.stringify(r.apps));
     if (antes !== JSON.stringify(r.apps) && $('vista').hidden && !arr) pintarApps(r.apps);
     precargar(r.apps);
-    pedir({op:'docs'}).then(x => { if (x && x.ok) store.set('alm-docs', JSON.stringify(x.docs)); }).catch(() => {});
   }).catch(() => { appsPend = null; if (!store.get(kApps())) pintarApps(APPS.map(a => a.id)); });
   return appsPend;
 }
 // Deja lista en el celular la pantalla de cada app (así abren al instante)
-function precargar(ids){
-  ids.forEach((id, i) => setTimeout(() => {
+// De a una por vez y como mucho cada 30 minutos, para no saturar al servidor
+async function precargar(ids){
+  const ult = Number(store.get('alm-pre') || 0);
+  const faltan = ids.filter(id => !store.get('alm-ui-' + id));
+  if (!faltan.length && Date.now() - ult < 30 * 60000) return;
+  store.set('alm-pre', String(Date.now()));
+  for (const id of ids) {
     const k = 'alm-ui-' + id; let c = null; try { c = JSON.parse(store.get(k) || 'null'); } catch(e) {}
-    pedir({op:'ui', app:id, v: c && c.v}).then(r => { if (r && r.ok && r.html) store.set(k, JSON.stringify({v:r.v, html:r.html})); if (r && r.error === 'sinAcceso') store.del(k); }).catch(() => {});
-  }, 400 * i));
+    try { const r = await pedir({op:'ui', app:id, v: c && c.v}); if (r && r.ok && r.html) store.set(k, JSON.stringify({v:r.v, html:r.html})); if (r && r.error === 'sinAcceso') store.del(k); } catch(e) {}
+  }
 }
 function mostrarHome(p){
   PERFIL = p;
@@ -339,7 +368,7 @@ $('dvolver').onclick = () => alInicio();
 // Abre una app: pide su pantalla a la puerta (solo llega si la cuenta tiene acceso) y la muestra adentro.
 const SHIM = app => '<script>(function(){var P=window.parent;function mk(ok,fail){return new Proxy({},{get:function(_,k){'
   + 'if(k==="withSuccessHandler")return function(f){return mk(f,fail);};if(k==="withFailureHandler")return function(f){return mk(ok,f);};if(k==="withUserObject")return function(){return mk(ok,fail);};'
-  + 'return function(){var a=[].slice.call(arguments);P.almCall("'+app+'",k,a).then(function(r){if(r&&r.ok){ok&&ok(r.r);}else{(fail||console.error)(new Error(r&&(r.msg||r.error)||"Error"));}},function(e){(fail||console.error)(e);});};}});}'
+  + 'return function(){var a=[].slice.call(arguments);P.almCall("'+app+'",k,a,function(r2){if(r2&&r2.ok&&ok)ok(r2.r);}).then(function(r){if(r&&r.ok){ok&&ok(r.r);}else{(fail||console.error)(new Error(r&&(r.msg||r.error)||"Error"));}},function(e){(fail||console.error)(e);});};}});}'
   + 'window.google={script:{run:mk(),host:{close:function(){}}}};document.documentElement.setAttribute("data-theme","'+tema()+'");})();<\/script>';
 function limpiarMarco(){ const f = document.createElement('iframe'); f.id = 'marco'; f.title = 'App'; $('marco').replaceWith(f); }
 function mostrarApp(a, html){
