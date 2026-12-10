@@ -114,10 +114,10 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 const $ = id => document.getElementById(id);
 const APPS = [
   {id:'eerr',  listo:true, t:'Estado de resultados', s:'EE.RR., cashflow y cheques', ic:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'},
-  {id:'nc',    t:'Notas de crédito',     s:'Pedidos y aprobaciones', ic:'<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>'},
-  {id:'sol',   t:'Solicitudes',          s:'Mejoras y errores', ic:'<path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>'},
+  {id:'nc',    listo:true, t:'Notas de crédito',     s:'Pedidos y aprobaciones', ic:'<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>'},
+  {id:'sol',   listo:true, t:'Solicitudes',          s:'Mejoras y errores', ic:'<path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>'},
   {id:'stock', t:'Stock',                s:'Stock, egresos y plan', ic:'<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>'},
-  {id:'ec',    t:'Employee Central',     s:'Personal y sueldos', ic:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 010 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>'}
+  {id:'ec',    listo:true, t:'Employee Central',     s:'Personal y sueldos', ic:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 010 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>'}
 ];
 const ico = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
 const store = { get(k){try{return localStorage.getItem(k);}catch(e){return null;}}, set(k,v){try{localStorage.setItem(k,v);}catch(e){}}, del(k){try{localStorage.removeItem(k);}catch(e){}} };
@@ -205,7 +205,7 @@ function cuenta(){
   $('cambiar').onclick = () => { salirTodo(); irAGoogle(false); };
   $('salir').onclick = () => { salirTodo(); store.del('alm-email'); sh.hidden = true; mostrarLogin('Saliste de la app.'); };
 }
-function salirTodo(){ ['alm-tok','alm-ses','alm-perfil'].forEach(k => store.del(k)); APPS.forEach(a => store.del('alm-ui-' + a.id)); try { Object.keys(localStorage).filter(k => /^alm-eerr/.test(k)).forEach(k => localStorage.removeItem(k)); } catch(e) {} }
+function salirTodo(){ const em = store.get('alm-email'); try { localStorage.clear(); } catch(e) {} if (em) store.set('alm-email', em); }   // borra sesión, pantallas y copias de datos de este celular
 $('entrar').onclick = () => irAGoogle(false);
 $('av').onclick = cuenta;
 
