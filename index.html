@@ -335,21 +335,25 @@ function abrirDocs(){
   pedir({op:'docs'}).then(r => { if (r && r.ok) { const nuevo = JSON.stringify(r.docs); if (nuevo !== store.get('alm-docs')) { store.set('alm-docs', nuevo); if (!$('docsv').hidden) pintarDocs(r.docs); } } else if (!d) $('dcont').innerHTML = '<p class="dnota">No se pudo cargar. Probá de nuevo.</p>'; })
     .catch(() => { if (!d) $('dcont').innerHTML = '<p class="dnota">Sin conexión. Probá de nuevo.</p>'; });
 }
-$('dvolver').onclick = () => { if (location.hash) history.back(); else $('docsv').hidden = true; };
+$('dvolver').onclick = () => alInicio();
 // Abre una app: pide su pantalla a la puerta (solo llega si la cuenta tiene acceso) y la muestra adentro.
 const SHIM = app => '<script>(function(){var P=window.parent;function mk(ok,fail){return new Proxy({},{get:function(_,k){'
   + 'if(k==="withSuccessHandler")return function(f){return mk(f,fail);};if(k==="withFailureHandler")return function(f){return mk(ok,f);};if(k==="withUserObject")return function(){return mk(ok,fail);};'
   + 'return function(){var a=[].slice.call(arguments);P.almCall("'+app+'",k,a).then(function(r){if(r&&r.ok){ok&&ok(r.r);}else{(fail||console.error)(new Error(r&&(r.msg||r.error)||"Error"));}},function(e){(fail||console.error)(e);});};}});}'
   + 'window.google={script:{run:mk(),host:{close:function(){}}}};document.documentElement.setAttribute("data-theme","'+tema()+'");})();<\/script>';
+function limpiarMarco(){ const f = document.createElement('iframe'); f.id = 'marco'; f.title = 'App'; $('marco').replaceWith(f); }
 function mostrarApp(a, html){
-  const f = $('marco'); f.onload = () => $('cargando').hidden = true;
+  // iframe nuevo cada vez, con el contenido puesto ANTES de agregarlo: así el iPhone no suma pasos al «atrás»
+  const f = document.createElement('iframe'); f.id = 'marco'; f.title = 'App';
+  f.onload = () => $('cargando').hidden = true;
   f.srcdoc = html.replace(/<head([^>]*)>/i, '<head$1>' + SHIM(a.id));
+  $('marco').replaceWith(f);
 }
 async function abrir(a){
   store.set('alm-theme', tema()); store.set('alm-tema', tema());   // la app abre con el mismo tema
   $('vtit').textContent = a.t; $('cmsg').textContent = 'Abriendo ' + a.t + '…';
   $('cargando').querySelector('.spin').hidden = false;
-  $('cargando').hidden = false; $('vista').hidden = false; $('marco').removeAttribute('srcdoc');
+  $('cargando').hidden = false; $('vista').hidden = false; limpiarMarco();
   history.pushState({app:a.id}, '', '#' + a.id);
   const k = 'alm-ui-' + a.id; let c = null; try { c = JSON.parse(store.get(k) || 'null'); } catch(e) {}
   const abierta = !!(c && c.html);
@@ -358,21 +362,23 @@ async function abrir(a){
   try { r = await pedir({op:'ui', app:a.id, v: c && c.v}); } catch(e) { r = {error:'red', msg:'Sin conexión. Probá de nuevo.'}; }
   if (r && r.error === 'sinAcceso') {
     store.del(k); cargarApps();
-    if (!$('vista').hidden) { $('marco').removeAttribute('srcdoc'); $('cargando').hidden = false; $('cmsg').textContent = r.msg; $('cargando').querySelector('.spin').hidden = true; }
+    if (!$('vista').hidden) { limpiarMarco(); $('cargando').hidden = false; $('cmsg').textContent = r.msg; $('cargando').querySelector('.spin').hidden = true; }
     return;
   }
   if (r && r.ok && r.html) { store.set(k, JSON.stringify({v:r.v, html:r.html})); if (!abierta && !$('vista').hidden) mostrarApp(a, r.html); return; }   // si cambió, la versión nueva queda para la próxima
   if (!abierta) { $('cmsg').textContent = (r && r.msg) || 'No se pudo abrir.'; $('cargando').querySelector('.spin').hidden = true; }
 }
 function cerrarApp(){
-  $('vista').hidden = true; $('marco').removeAttribute('srcdoc'); $('cargando').querySelector('.spin').hidden = false;
+  $('vista').hidden = true; limpiarMarco(); $('cargando').querySelector('.spin').hidden = false;
   const t = store.get('alm-theme'), t2 = store.get('alm-tema');   // por si cambió el tema adentro de la app
   const nuevo = [t, t2].find(x => (x === 'light' || x === 'dark') && x !== tema());
   if (nuevo) ponerTema(nuevo);
   if (PERFIL) { let ids = null; try { ids = JSON.parse(store.get(kApps()) || 'null'); } catch(e) {} if (ids) pintarApps(ids); }
 }
-$('volver').onclick = () => { if (location.hash) history.back(); else cerrarApp(); };
-window.addEventListener('popstate', () => { if (!location.hash) { if (!$('docsv').hidden) $('docsv').hidden = true; else cerrarApp(); } });
+// «Inicio» cierra al toque (un solo toque), sin depender del historial del navegador
+function alInicio(){ const habia = !$('vista').hidden || !$('docsv').hidden; if (!$('vista').hidden) cerrarApp(); $('docsv').hidden = true; if (habia && history.state && history.state.app) history.back(); else if (location.hash) history.replaceState(null, '', REDIRECT); }
+$('volver').onclick = alInicio;
+window.addEventListener('popstate', () => { if (!location.hash) alInicio(); });   // botón atrás de Android
 function cuenta(){
   const s = sesion(); const sh = $('sheet');
   sh.innerHTML = '<div class="sh"><div class="grab"></div><p>Sesión iniciada con</p><div class="em"></div><button class="b2" id="cambiar">Usar otra cuenta</button><button class="b2" id="salir">Salir</button><button class="b2 gold" id="cerrar">Listo</button></div>';
