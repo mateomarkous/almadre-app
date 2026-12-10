@@ -434,7 +434,7 @@ $('dvolver').onclick = () => alInicio();
 const SHIM = app => '<script>(function(){try{var H=history,R=H.replaceState.bind(H),U=H.pushState.bind(H);H.replaceState=function(s,t){try{R(s,t)}catch(e){}};H.pushState=function(s,t){try{U(s,t)}catch(e){}};}catch(e){}var P=window.parent;function mk(ok,fail){return new Proxy({},{get:function(_,k){'
   + 'if(k==="withSuccessHandler")return function(f){return mk(f,fail);};if(k==="withFailureHandler")return function(f){return mk(ok,f);};if(k==="withUserObject")return function(){return mk(ok,fail);};'
   + 'return function(){var a=[].slice.call(arguments);P.almCall("'+app+'",k,a,function(r2){if(r2&&r2.ok&&ok)ok(r2.r);}).then(function(r){if(r&&r.ok){ok&&ok(r.r);}else{(fail||console.error)(new Error(r&&(r.msg||r.error)||"Error"));}},function(e){(fail||console.error)(e);});};}});}'
-  + 'window.google={script:{run:mk(),host:{close:function(){}}}};document.documentElement.setAttribute("data-theme","'+tema()+'");})();<\/script>';
+  + 'window.google={script:{run:mk(),host:{close:function(){}},url:{getLocation:function(f){try{f({parameter:{},parameters:{},hash:""})}catch(e){}}}}};try{var S=Storage.prototype,G=S.getItem,W=S.setItem,X=S.removeItem,K=function(k){return k==="alm-esc"?k+"-'+app+'":k};S.getItem=function(k){return G.call(this,K(k))};S.setItem=function(k,v){return W.call(this,K(k),v)};S.removeItem=function(k){return X.call(this,K(k))};}catch(e){}document.documentElement.setAttribute("data-theme","'+tema()+'");})();<\/script>';
 function limpiarMarco(){ const f = document.createElement('iframe'); f.id = 'marco'; f.title = 'App'; $('marco').replaceWith(f); }
 function mostrarApp(a, html){
   // iframe nuevo cada vez, con el contenido puesto ANTES de agregarlo: así el iPhone no suma pasos al «atrás»
