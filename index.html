@@ -86,6 +86,20 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
 #cargando{position:absolute;inset:0;top:calc(48px + env(safe-area-inset-top));display:grid;place-items:center;background:var(--bg);color:var(--muted);font-size:14px;text-align:center;padding:24px}
 #cargando .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(200,169,119,.2);border-top-color:var(--gold);animation:gira 1s linear infinite;margin:0 auto 14px}
 @keyframes gira{to{transform:rotate(360deg)}}
+/* documentación y ayuda */
+#docsv{position:fixed;inset:0;z-index:10;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+#docsv .vbar{position:sticky;top:0;z-index:1}
+.dwrap{padding:18px 18px calc(30px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+.dsec{font:600 11px var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:18px 6px 10px}
+.dlist{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--tshadow)}
+.drow{display:flex;align-items:center;gap:14px;padding:14px 16px;color:var(--ink);text-decoration:none;border-top:1px solid var(--line)}
+.drow:first-child{border-top:0}.drow:active{background:var(--sk)}
+.drow .ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(200,169,119,.16);color:var(--gold)}
+.drow .ic svg{width:20px;height:20px}
+.drow span{flex:1;min-width:0}.drow b{display:block;font:600 14.5px/1.3 var(--head)}
+.drow small{display:block;color:var(--muted);font-size:12.5px;line-height:1.35;margin-top:2px}
+.drow .chev{flex:none;width:18px;height:18px;color:var(--muted)}
+.dnota{color:var(--muted);font-size:12px;text-align:center;margin:18px 6px 0}
 /* hoja de cuenta */
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .sh{width:100%;max-width:520px;background:var(--bg2);border-radius:24px 24px 0 0;padding:12px 20px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -20px 40px -10px rgba(0,0,0,.6)}
@@ -119,6 +133,10 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
   <div class="vfondo"></div>
   <div id="cargando"><div><div class="spin"></div><span id="cmsg">Abriendo…</span></div></div>
 </section>
+<section id="docsv" hidden>
+  <div class="vbar"><button id="dvolver" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Inicio</button><b>Documentación y ayuda</b></div>
+  <div class="dwrap" id="dcont"></div>
+</section>
 <div id="sheet" hidden></div>
 <script>
 // ----------------------------------------------------------------------------
@@ -136,6 +154,7 @@ const APPS = [
   {id:'nc',    listo:true, t:'Notas de crédito',     s:'Pedidos y aprobaciones', ic:'<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>'},
   {id:'sol',   listo:true, t:'Solicitudes',          s:'Mejoras y errores', ic:'<path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>'},
   {id:'stock', listo:true, t:'Stock',                s:'Stock, egresos y plan', ic:'<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>'},
+  {id:'docs',  listo:true, t:'Documentación y ayuda', s:'Manuales, guías y asistentes de IA', ic:'<path d="M4 19.5V5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zm0 0A2 2 0 006 21.5h13"/><path d="M9 7h6M9 11h4"/>'},
   {id:'ec',    listo:true, t:'Employee Central',     s:'Personal y sueldos', ic:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 010 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>'}
 ];
 const ico = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
@@ -205,14 +224,14 @@ let PERFIL = null;
 const kApps = () => 'alm-apps-' + PERFIL.email, kOrden = () => 'alm-orden-' + PERFIL.email;
 function ordenar(ids){
   let o = []; try { o = JSON.parse(store.get(kOrden()) || '[]'); } catch(e) {}
-  const pos = id => { const i = o.indexOf(id); return i < 0 ? 100 + APPS.findIndex(a => a.id === id) : i; };
+  const pos = id => { const i = o.indexOf(id); return i < 0 ? (id === 'docs' ? 999 : 100 + APPS.findIndex(a => a.id === id)) : i; };
   return ids.slice().sort((a, b) => pos(a) - pos(b));
 }
 function pintarApps(ids){
   const g = $('grid');
   if (!ids) { g.innerHTML = Array(4).fill('<div class="tile sk"><span class="ic"></span><span><i></i><i></i></span></div>').join(''); $('ayuda').hidden = true; return; }
-  const lista = ordenar(ids).map(id => APPS.find(a => a.id === id)).filter(Boolean);
-  if (!lista.length) { g.innerHTML = '<div class="vacio">Tu cuenta todavía no tiene acceso a ninguna app.<br>Pedile acceso a Mateo.</div>'; $('ayuda').hidden = true; return; }
+  const lista = ordenar(ids.concat(ids.indexOf('docs') < 0 ? ['docs'] : [])).map(id => APPS.find(a => a.id === id)).filter(Boolean);
+  if (lista.length < 2) { g.innerHTML = '<div class="vacio">Tu cuenta todavía no tiene acceso a ninguna app.<br>Pedile acceso a Mateo.</div>'; $('ayuda').hidden = true; return; }
   g.innerHTML = lista.map(a => '<button class="tile" type="button" data-app="'+a.id+'"><svg class="dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg><span class="ic">'+ico(a.ic)+'</span><span><b>'+a.t+'</b><small>'+a.s+'</small></span></button>').join('');
   $('ayuda').hidden = lista.length < 2;
 }
@@ -225,6 +244,7 @@ function cargarApps(){
     const antes = store.get(kApps()); store.set(kApps(), JSON.stringify(r.apps));
     if (antes !== JSON.stringify(r.apps) && $('vista').hidden && !arr) pintarApps(r.apps);
     precargar(r.apps);
+    pedir({op:'docs'}).then(x => { if (x && x.ok) store.set('alm-docs', JSON.stringify(x.docs)); }).catch(() => {});
   }).catch(() => { appsPend = null; if (!store.get(kApps())) pintarApps(APPS.map(a => a.id)); });
   return appsPend;
 }
@@ -289,8 +309,33 @@ function terminarArrastre(){
 }
 grid.addEventListener('click', e => {
   const b = e.target.closest('.tile:not(.sk)'); if (!b || ignorarClick) return;
+  if (b.dataset.app === 'docs') return abrirDocs();
   const a = APPS.find(x => x.id === b.dataset.app); if (a) abrir(a);
 });
+// ---------- Documentación y ayuda: los mismos links del Hub (se piden con la sesión; no están en GitHub) ----------
+const IC_DOC = {ia:'<path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>',
+  manual:'<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/>',
+  doc:'<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
+  zip:'<path d="M4 7l2-3h12l2 3v13H4z"/><path d="M4 7h16M10 11h4"/>'};
+function pintarDocs(d){
+  const fila = x => '<a class="drow" target="_blank" rel="noopener" href="'+encodeURI(x.url)+'"><span class="ic">'+ico(IC_DOC[x.tipo] || IC_DOC.doc)+'</span><span><b></b><small></small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
+  const c = $('dcont');
+  if (!d) { c.innerHTML = '<div class="dnota" style="margin-top:40px"><div class="spin" style="width:30px;height:30px;border-radius:50%;border:3px solid rgba(200,169,119,.2);border-top-color:var(--gold);animation:gira 1s linear infinite;margin:0 auto 12px"></div>Cargando…</div>'; return; }
+  c.innerHTML = '<div class="dsec">Asistentes de IA</div><div class="dlist" id="dl1">'+d.agentes.map(x => fila(Object.assign({tipo:'ia'}, x))).join('')+'</div>'
+    + '<div class="dsec">Documentación</div><div class="dlist" id="dl2">'+d.docs.map(fila).join('')+'</div>'
+    + '<p class="dnota">Se abren con tu cuenta de Google: cada documento sigue pidiendo su permiso.</p>';
+  const todos = d.agentes.concat(d.docs);
+  c.querySelectorAll('.drow').forEach((a, i) => { a.querySelector('b').textContent = todos[i].titulo; a.querySelector('small').textContent = todos[i].desc || ''; });
+}
+function abrirDocs(){
+  history.pushState({app:'docs'}, '', '#docs');
+  $('docsv').hidden = false; $('docsv').scrollTop = 0;
+  let d = null; try { d = JSON.parse(store.get('alm-docs') || 'null'); } catch(e) {}
+  pintarDocs(d);
+  pedir({op:'docs'}).then(r => { if (r && r.ok) { const nuevo = JSON.stringify(r.docs); if (nuevo !== store.get('alm-docs')) { store.set('alm-docs', nuevo); if (!$('docsv').hidden) pintarDocs(r.docs); } } else if (!d) $('dcont').innerHTML = '<p class="dnota">No se pudo cargar. Probá de nuevo.</p>'; })
+    .catch(() => { if (!d) $('dcont').innerHTML = '<p class="dnota">Sin conexión. Probá de nuevo.</p>'; });
+}
+$('dvolver').onclick = () => { if (location.hash) history.back(); else $('docsv').hidden = true; };
 // Abre una app: pide su pantalla a la puerta (solo llega si la cuenta tiene acceso) y la muestra adentro.
 const SHIM = app => '<script>(function(){var P=window.parent;function mk(ok,fail){return new Proxy({},{get:function(_,k){'
   + 'if(k==="withSuccessHandler")return function(f){return mk(f,fail);};if(k==="withFailureHandler")return function(f){return mk(ok,f);};if(k==="withUserObject")return function(){return mk(ok,fail);};'
@@ -327,7 +372,7 @@ function cerrarApp(){
   if (PERFIL) { let ids = null; try { ids = JSON.parse(store.get(kApps()) || 'null'); } catch(e) {} if (ids) pintarApps(ids); }
 }
 $('volver').onclick = () => { if (location.hash) history.back(); else cerrarApp(); };
-window.addEventListener('popstate', () => { if (!location.hash) cerrarApp(); });
+window.addEventListener('popstate', () => { if (!location.hash) { if (!$('docsv').hidden) $('docsv').hidden = true; else cerrarApp(); } });
 function cuenta(){
   const s = sesion(); const sh = $('sheet');
   sh.innerHTML = '<div class="sh"><div class="grab"></div><p>Sesión iniciada con</p><div class="em"></div><button class="b2" id="cambiar">Usar otra cuenta</button><button class="b2" id="salir">Salir</button><button class="b2 gold" id="cerrar">Listo</button></div>';
