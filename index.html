@@ -236,12 +236,13 @@ const caja = (() => {
   };
   // pasa a la caja lo que había quedado en el localStorage
   try { Object.keys(localStorage).filter(k => /^alm-(c|ui)-/.test(k)).forEach(k => { const v = localStorage.getItem(k); c.set(k, v); }); } catch(e) {}
+  c.borrarPrefijo('alm-c-stock|apiInit|');   // copia duplicada de versiones anteriores
   return c;
 })();
 const sinAccesoEn = r => !!(r && (r.error === 'sinAcceso' || (typeof r.r === 'string' && /"sinAcceso"\s*:\s*true/.test(r.r))));
 function tieneEC(){ try { return JSON.parse(store.get(kApps()) || '[]').includes('ec'); } catch(e) { return false; } }
 async function copiaGuardada(app, k){
-  if (!GUARDA[app]) return null;
+  if (!GUARDA[app] || k.indexOf('stock|apiInit|') === 0) return null;   // el apiInit de Stock lo guarda Stock
   const v = await caja.get('alm-c-' + k); if (!v) return null;
   if (app !== 'ec') return v;
   if (!tieneEC()) { borrarCopias('ec'); return null; }
