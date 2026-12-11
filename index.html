@@ -475,6 +475,7 @@ function mostrarApp(a, html){
 }
 async function abrir(a){
   store.set('alm-theme', tema()); store.set('alm-tema', tema());   // la app abre con el mismo tema
+  store.set('alm-ultima', JSON.stringify({id:a.id, t:Date.now()}));
   $('vtit').textContent = a.t; $('cmsg').textContent = 'Abriendo ' + a.t + '…';
   $('cargando').querySelector('.spin').hidden = false;
   $('cargando').hidden = false; $('vista').hidden = false; limpiarMarco();
@@ -501,7 +502,7 @@ function cerrarApp(){
   if (PERFIL) { let ids = null; try { ids = JSON.parse(store.get(kApps()) || 'null'); } catch(e) {} if (ids) pintarApps(ids); }
 }
 // «Inicio» cierra al toque (un solo toque), sin depender del historial del navegador
-function alInicio(){ const habia = !$('vista').hidden || !$('docsv').hidden; if (!$('vista').hidden) cerrarApp(); $('docsv').hidden = true; if (habia && history.state && history.state.app) history.back(); else if (location.hash) history.replaceState(null, '', REDIRECT); }
+function alInicio(){ store.del('alm-ultima'); const habia = !$('vista').hidden || !$('docsv').hidden; if (!$('vista').hidden) cerrarApp(); $('docsv').hidden = true; if (habia && history.state && history.state.app) history.back(); else if (location.hash) history.replaceState(null, '', REDIRECT); }
 $('volver').onclick = alInicio;
 // Botón «atrás» de Android: desde una app vuelve al inicio; desde el inicio sale de la app.
 // Los pasos de historial que no son de esta pantalla (de aperturas anteriores) se saltean solos.
@@ -539,7 +540,10 @@ $('av').onclick = cuenta;
 })();
 function arranque(){
   if (arranque.hecho) return; arranque.hecho = true;
-  const app = /^#[a-z0-9-]+$/i.test(location.hash) ? APPS.find(x => x.id === location.hash.slice(1) && x.listo) : null;
+  // vuelve a la app que estaba abierta (por la dirección o porque se cerró sin pasar por «Inicio», en las últimas 12 h)
+  let ult = null; try { ult = JSON.parse(store.get('alm-ultima') || 'null'); } catch(e) {}
+  const id = /^#[a-z0-9-]+$/i.test(location.hash) ? location.hash.slice(1) : (ult && Date.now() - ult.t < 432e5 ? ult.id : '');
+  const app = id ? APPS.find(x => x.id === id && x.listo) : null;
   const v = leerVuelta();
   if (v && v.error) {
     if (v.error === 'login_required' || v.error === 'interaction_required') return mostrarLogin();
