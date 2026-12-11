@@ -83,6 +83,11 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
 .vbar b{font:500 15px var(--head);color:var(--ink2);margin-left:auto;margin-right:auto;transform:translateX(-30px)}
 #marco{flex:1;width:100%;border:0;background:var(--app-bg)}
 .vfondo{flex:none;height:env(safe-area-inset-bottom);background:var(--bg)}
+#aviso{position:absolute;left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--bg);color:var(--ink2);font:600 12.5px var(--font);box-shadow:0 8px 20px -10px rgba(0,0,0,.55);border:1px solid var(--line);white-space:nowrap;transition:opacity .4s}
+#aviso i{width:9px;height:9px;border-radius:50%;background:#e2b23c;box-shadow:0 0 0 3px rgba(226,178,60,.22)}
+#aviso.ok i{background:#3fae6a;box-shadow:0 0 0 3px rgba(63,174,106,.22)}
+#aviso.err i{background:#d9534f;box-shadow:0 0 0 3px rgba(217,83,79,.22)}
+#aviso.fuera{opacity:0}
 #cargando{position:absolute;inset:0;top:calc(48px + env(safe-area-inset-top));display:grid;place-items:center;background:var(--bg);color:var(--muted);font-size:14px;text-align:center;padding:24px}
 #cargando .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(200,169,119,.2);border-top-color:var(--gold);animation:gira 1s linear infinite;margin:0 auto 14px}
 @keyframes gira{to{transform:rotate(360deg)}}
@@ -131,6 +136,7 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
   <div class="vbar"><button id="volver" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Inicio</button><b id="vtit"></b></div>
   <iframe id="marco" title="App"></iframe>
   <div class="vfondo"></div>
+  <div id="aviso" hidden><i></i><span></span></div>
   <div id="cargando"><div><div class="spin"></div><span id="cmsg">Abriendo…</span></div></div>
 </section>
 <section id="docsv" hidden>
@@ -236,14 +242,17 @@ const caja = (() => {
   };
   // pasa a la caja lo que había quedado en el localStorage
   try { Object.keys(localStorage).filter(k => /^alm-(c|ui)-/.test(k)).forEach(k => { const v = localStorage.getItem(k); c.set(k, v); }); } catch(e) {}
-  c.borrarPrefijo('alm-c-stock|apiInit|');   // copia duplicada de versiones anteriores
   return c;
 })();
 const sinAccesoEn = r => !!(r && (r.error === 'sinAcceso' || (typeof r.r === 'string' && /"sinAcceso"\s*:\s*true/.test(r.r))));
 function tieneEC(){ try { return JSON.parse(store.get(kApps()) || '[]').includes('ec'); } catch(e) { return false; } }
+// Stock pide sus datos con la fecha de hoy: la copia se guarda sin fechas, así al otro día igual abre al instante
+const claveCopia = (app, k) => app === 'stock' ? k.replace(/\d{4}-\d{2}-\d{2}/g, 'F') : k;
+const T_COPIA = {};   // de cuándo es la copia que se está mostrando
 async function copiaGuardada(app, k){
-  if (!GUARDA[app] || k.indexOf('stock|apiInit|') === 0) return null;   // el apiInit de Stock lo guarda Stock
-  const v = await caja.get('alm-c-' + k); if (!v) return null;
+  if (!GUARDA[app]) return null;
+  const v = await caja.get('alm-c-' + claveCopia(app, k)); if (!v) return null;
+  if (app === 'stock') { try { const o = JSON.parse(v); if (o && o.t && typeof o.d === 'string') { T_COPIA[k] = o.t; return o.d; } } catch(e) {} return null; }
   if (app !== 'ec') return v;
   if (!tieneEC()) { borrarCopias('ec'); return null; }
   try { const o = JSON.parse(v); if (o && o.t && Date.now() - o.t < VENCE_EC) return o.d; } catch(e) {}
@@ -260,7 +269,7 @@ function leer(app, fn, args){   // trae de la planilla, sin pedir dos veces lo m
   const p = pedir({op:'run', app, fn, args}).then(r => {
     EN_CURSO.delete(k);
     if (sinAccesoEn(r)) { borrarCopias(app); return r; }
-    if (r && r.ok) { const t = JSON.stringify(r.r); RAM.set(k, t); if (GUARDA[app] && !(app === 'stock' && fn === 'apiInit')) caja.set('alm-c-' + k, app === 'ec' ? JSON.stringify({t:Date.now(), d:t}) : t); }   // Stock ya guarda su apiInit por su cuenta: no se duplica
+    if (r && r.ok) { const t = JSON.stringify(r.r); RAM.set(k, t); if (GUARDA[app]) caja.set('alm-c-' + claveCopia(app, k), (app === 'ec' || app === 'stock') ? JSON.stringify({t:Date.now(), d:t}) : t); }
     return r;
   }, e => { EN_CURSO.delete(k); throw e; });
   EN_CURSO.set(k, p); return p;
@@ -273,7 +282,12 @@ window.almCall = async (app, fn, args, alActualizar) => {
   const copia = (app === 'ec' && !tieneEC()) ? (borrarCopias('ec'), null) : (RAM.get(k) || await copiaGuardada(app, k));
   const fresco = leer(app, fn, args);
   if (!copia) return fresco;
-  fresco.then(r => { if (r && r.ok && JSON.stringify(r.r) !== copia && alActualizar && !escribiendo()) alActualizar(r); }).catch(() => {});
+  const conAviso = app === 'stock' && !RAM.has(k);
+  if (conAviso) aviso('cargando', T_COPIA[k]);
+  fresco.then(r => {
+    if (r && r.ok && JSON.stringify(r.r) !== copia && alActualizar && !escribiendo()) alActualizar(r);
+    if (conAviso) aviso(r && r.ok ? 'ok' : 'error', T_COPIA[k]);
+  }).catch(() => { if (conAviso) aviso('error', T_COPIA[k]); });
   return {ok:true, r: JSON.parse(copia)};
 };
 // Al entrar al inicio, se adelantan las lecturas que cada app hizo la última vez (así abren al instante)
@@ -436,6 +450,17 @@ const SHIM = app => '<script>(function(){try{var H=history,R=H.replaceState.bind
   + 'if(k==="withSuccessHandler")return function(f){return mk(f,fail);};if(k==="withFailureHandler")return function(f){return mk(ok,f);};if(k==="withUserObject")return function(){return mk(ok,fail);};'
   + 'return function(){var a=[].slice.call(arguments);P.almCall("'+app+'",k,a,function(r2){if(r2&&r2.ok&&ok)ok(r2.r);}).then(function(r){if(r&&r.ok){ok&&ok(r.r);}else{(fail||console.error)(new Error(r&&(r.msg||r.error)||"Error"));}},function(e){(fail||console.error)(e);});};}});}'
   + 'window.google={script:{run:mk(),host:{close:function(){}},url:{getLocation:function(f){try{f({parameter:{},parameters:{},hash:""})}catch(e){}}}}};try{var S=Storage.prototype,G=S.getItem,W=S.setItem,X=S.removeItem,K=function(k){return k==="alm-esc"?k+"-'+app+'":k};S.getItem=function(k){return G.call(this,K(k))};S.setItem=function(k,v){return W.call(this,K(k),v)};S.removeItem=function(k){return X.call(this,K(k))};}catch(e){}document.documentElement.setAttribute("data-theme","'+tema()+'");})();<\/script>';
+// Cartelito arriba mientras se muestra la copia guardada: amarillo «actualizando», verde «actualizado»
+let avisoT = null;
+function aviso(estado, t){
+  const el = $('aviso'); if (!el) return; clearTimeout(avisoT);
+  const h = t ? new Date(t) : null, hoy = h && h.toDateString() === new Date().toDateString();
+  const cuando = h ? (hoy ? 'de las ' : 'del ' + h.getDate() + '/' + (h.getMonth() + 1) + ' ') + String(h.getHours()).padStart(2, '0') + ':' + String(h.getMinutes()).padStart(2, '0') : 'guardados';
+  el.className = estado === 'ok' ? 'ok' : estado === 'error' ? 'err' : '';
+  el.querySelector('span').textContent = estado === 'ok' ? 'Actualizado' : estado === 'error' ? 'Sin conexión · datos ' + cuando : 'Actualizando · datos ' + cuando;
+  el.hidden = false;
+  if (estado === 'ok') avisoT = setTimeout(() => { el.classList.add('fuera'); avisoT = setTimeout(() => { el.hidden = true; el.classList.remove('fuera'); }, 450); }, 2200);
+}
 function limpiarMarco(){ const f = document.createElement('iframe'); f.id = 'marco'; f.title = 'App'; $('marco').replaceWith(f); }
 // Estilo común moderno para todas las apps dentro de la app «Almadre» (va al final, así manda sobre el de cada app)
 const MOVIL_CSS = "/* Capa de estilo de la app \u00abAlmadre\u00bb (solo celular, solo dentro de la app). No cambia datos ni funciones. */\n:root{--page:#f4f1ea;--surface:#fff;--ink:#26241f;--ink-2:#4d4a43;--muted:#7b766b;--line:rgba(40,35,25,.10);\n  --wash:rgba(200,169,119,.12);--info-bg:#f3eee4;--mark:#a8813f;--gold:#c8a977;--gold-d:#a8813f;\n  --sh:0 12px 26px -16px rgba(70,55,30,.38),0 1px 2px rgba(70,55,30,.06);--sh-h:0 16px 32px -14px rgba(70,55,30,.42);\n  --btn-sh:0 6px 14px -8px rgba(70,55,30,.45);--r-card:20px;--r-in:14px}\n:root[data-theme=\"dark\"]{--page:#141a17;--surface:#1f2723;--ink:#f2efe8;--ink-2:#c9c4b8;--muted:#8f8a7f;--line:rgba(255,255,255,.08);\n  --grid:#2a332e;--axis:#3a443e;--wash:rgba(200,169,119,.10);--info-bg:#222b26;--mark:#c8a977;--mark-soft:#3d3626;\n  --sh:0 14px 30px -18px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.04);--sh-h:0 18px 36px -14px rgba(0,0,0,.9);\n  --btn-sh:0 6px 16px -8px rgba(0,0,0,.8)}\nhtml,body{background:var(--page)!important}\n/* encabezado propio de cada app: el t\u00edtulo ya est\u00e1 arriba (\u00ab\u2039 Inicio\u00bb), as\u00ed que se saca el logo repetido */\nheader.top{background:var(--page)!important;border-bottom:0!important;box-shadow:none!important;backdrop-filter:none!important}\nheader.top .brand,header.top>.top-in>svg,header.top .top-in>a>svg,header.top .ttl{display:none!important}\nheader.top:not(:has(button:not([hidden]),select,input)){display:none!important}\n/* botones: pastillas con sombra suave */\nbutton:not(.m-emp):not(.m-card):not(.m-sol):not(.card-op):not(.m-act):not(.m-item):not(.chip):not(.m-row),.btn,a.btn,input[type=button],input[type=submit]{border-radius:999px!important}\nbutton.m-emp,button.m-card,button.m-sol,button.card-op,button.m-act{border-radius:var(--r-card)!important;box-shadow:var(--sh)!important;border-color:var(--line)!important}\n.btn,a.btn,#why-x,.m-x,button.lnk{box-shadow:var(--btn-sh)}\n#why-x,.m-x{background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line)!important;font-weight:600;height:38px;padding:0 16px!important}\n/* campos */\ninput:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea,.pin{border-radius:var(--r-in)!important}\n/* tarjetas y paneles */\n.panel,.card,.kpi,.m-card,.m-sol,.m-kpi,.calc,.why-sec,.tile,.box,.stat,section.card{border-radius:var(--r-card)!important;box-shadow:var(--sh)!important;border-color:var(--line)!important}\n/* hoja \u00ab\u00bfPor qu\u00e9 vari\u00f3?\u00bb y hojas de men\u00fa */\n#why{background:var(--page)!important}\n#why-card{background:var(--page)!important;border:0!important;border-radius:0!important;box-shadow:none!important}\n#why-card::before{display:none!important}\n#why-x{top:12px!important;right:14px!important}\n.why-hero{background:var(--surface)!important;border-radius:var(--r-card)!important;box-shadow:var(--sh)!important;border:1px solid var(--line)!important}\n.why-ul{padding:0!important;margin:16px 0!important;display:grid;gap:10px}\n.why-ul li{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px!important;box-shadow:var(--sh);list-style:none}\n.why-sec{background:var(--surface);border:1px solid var(--line);padding:14px 14px 8px!important;margin-top:14px!important}\n.why-sec h4{margin-top:0!important}\n.why-t{width:100%}\n#msheet,.m-sheet,.sheet{border-radius:24px 24px 0 0!important;box-shadow:0 -18px 40px -12px rgba(0,0,0,.45)!important}\n.m-item{border-radius:0!important}\n/* barra de abajo */\n.mnav,nav.mnav,nav.bnav{background:var(--surface)!important;border-top:1px solid var(--line)!important;box-shadow:0 -10px 24px -18px rgba(0,0,0,.35)!important}\n\n/* avisos */\n.hint,.note,.alert,.info,.warn,.msg,.banner,.empty,.notice,.callout{border-radius:16px!important}\n.calc>div{border-radius:14px!important}\n.mact{border-radius:20px!important;box-shadow:var(--sh)!important;border-color:var(--line)!important}\n.bar{border-radius:20px 20px 0 0!important;box-shadow:0 -12px 26px -18px rgba(0,0,0,.45)!important;border-color:var(--line)!important}\n.m-row.m-hi,.m-row.m-res{border-radius:12px!important}\n";
@@ -467,6 +492,7 @@ async function abrir(a){
   if (!abierta) { $('cmsg').textContent = (r && r.msg) || 'No se pudo abrir.'; $('cargando').querySelector('.spin').hidden = true; }
 }
 function cerrarApp(){
+  clearTimeout(avisoT); $('aviso').hidden = true;
   $('vista').hidden = true; limpiarMarco(); $('cargando').querySelector('.spin').hidden = false;
   const t = store.get('alm-theme'), t2 = store.get('alm-tema');   // por si cambió el tema adentro de la app
   const nuevo = [t, t2].find(x => (x === 'light' || x === 'dark') && x !== tema());
