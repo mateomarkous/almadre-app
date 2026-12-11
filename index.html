@@ -468,7 +468,7 @@ const MOVIL_CSS = "/* Capa de estilo de la app \u00abAlmadre\u00bb (solo celular
 const conEstilo = html => { const st = '<style id="alm-movil">' + MOVIL_CSS + '</style>'; const i = html.toLowerCase().lastIndexOf('</body>'); return i < 0 ? html + st : html.slice(0, i) + st + html.slice(i); };
 function mostrarApp(a, html){
   // iframe nuevo cada vez, con el contenido puesto ANTES de agregarlo: así el iPhone no suma pasos al «atrás»
-  const f = document.createElement('iframe'); f.id = 'marco'; f.title = 'App';
+  const f = document.createElement('iframe'); f.id = 'marco'; f.title = 'App'; f.allow = 'geolocation';   // el modo chofer de Mapas comparte la ubicación
   f.onload = () => $('cargando').hidden = true;
   f.srcdoc = conEstilo(html.replace(/<head([^>]*)>/i, '<head$1>' + SHIM(a.id)));
   $('marco').replaceWith(f);
