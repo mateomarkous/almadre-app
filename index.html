@@ -532,7 +532,14 @@ $('av').onclick = cuenta;
 
 (function iniciar(){
   // Si se llegó acá con «atrás» desde un paso viejo, seguir hacia atrás (así «atrás» sale de la app)
-  try { const n = performance.getEntriesByType('navigation')[0]; if (n && n.type === 'back_forward' && history.length > 1 && !/(id_token|error)=/.test(location.hash)) { history.back(); return; } } catch(e) {}
+  // Al volver a la app después de minimizarla, Android a veces la recarga: se reabre donde estaba (nunca queda en blanco)
+  const volvio = document.wasDiscarded || /^#[a-z0-9-]+$/i.test(location.hash);
+  try { const n = performance.getEntriesByType('navigation')[0]; if (!volvio && n && n.type === 'back_forward' && history.length > 1 && !/(id_token|error)=/.test(location.hash)) { history.back(); setTimeout(arranque, 900); return; } } catch(e) {}
+  arranque();
+})();
+function arranque(){
+  if (arranque.hecho) return; arranque.hecho = true;
+  const app = /^#[a-z0-9-]+$/i.test(location.hash) ? APPS.find(x => x.id === location.hash.slice(1) && x.listo) : null;
   const v = leerVuelta();
   if (v && v.error) {
     if (v.error === 'login_required' || v.error === 'interaction_required') return mostrarLogin();
@@ -548,10 +555,10 @@ $('av').onclick = cuenta;
     }).catch(() => mostrarLogin('Sin conexión. Probá de nuevo.', true));
   }
   const s = sesion();
-  if (s) { mostrarHome(s.p); marcarInicio(); return; }
+  if (s) { mostrarHome(s.p); marcarInicio(); if (app) abrir(app); return; }
   if (store.get('alm-email')) return irAGoogle(true);   // ya entró antes: renueva sin preguntar
   mostrarLogin();
-})();
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
