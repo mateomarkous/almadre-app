@@ -160,6 +160,7 @@ const APPS = [
   {id:'nc',    listo:true, t:'Notas de crédito',     s:'Pedidos y aprobaciones', ic:'<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>'},
   {id:'sol',   listo:true, t:'Solicitudes',          s:'Mejoras y errores', ic:'<path d="M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>'},
   {id:'stock', listo:true, t:'Stock',                s:'Stock, egresos y plan', ic:'<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>'},
+  {id:'mapas', listo:true, t:'Mapas',                s:'Clientes, distribuidoras y recorridos', ic:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>'},
   {id:'docs',  listo:true, t:'Documentación y ayuda', s:'Manuales, guías y asistentes de IA', ic:'<path d="M4 19.5V5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zm0 0A2 2 0 006 21.5h13"/><path d="M9 7h6M9 11h4"/>'},
   {id:'ec',    listo:true, t:'Employee Central',     s:'Personal y sueldos', ic:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 010 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>'}
 ];
@@ -222,7 +223,7 @@ async function pedir(body){
 // Al guardar algo, se borran las copias de esa app para que lo siguiente venga fresco.
 // Employee Central (sueldos): la copia vence a las 24 h, solo se muestra si la cuenta todavía tiene acceso
 // a EC según la última lista, y se borra apenas se detecta que el acceso fue quitado (y al «Salir»).
-const RAM = new Map(), EN_CURSO = new Map(), GUARDA = {nc:1, sol:1, stock:1, ec:1}, VENCE_EC = 24 * 3600000;
+const RAM = new Map(), EN_CURSO = new Map(), GUARDA = {nc:1, sol:1, stock:1, ec:1, mapas:1}, VENCE_EC = 24 * 3600000;
 // «Caja»: las copias grandes (pantallas y datos) van a IndexedDB, que en iPhone tiene mucho más lugar que el
 // localStorage (~5 MB). Si el teléfono no tiene IndexedDB, se usa el localStorage como antes.
 const caja = (() => {
