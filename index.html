@@ -83,6 +83,8 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
 .vbar b{font:500 15px var(--head);color:var(--ink2);margin-left:auto;margin-right:auto;transform:translateX(-30px)}
 #marco{flex:1;width:100%;border:0;background:var(--app-bg)}
 .vfondo{flex:none;height:env(safe-area-inset-bottom);background:var(--bg)}
+#nueva{position:absolute;left:12px;right:12px;top:calc(54px + env(safe-area-inset-top));z-index:4;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-radius:16px;background:var(--ink);color:var(--bg);font:600 13.5px var(--font);box-shadow:0 14px 30px -12px rgba(0,0,0,.55)}
+#nueva span{flex:1}#nueva button{border:0;border-radius:999px;padding:9px 16px;font:700 13px var(--font);background:#c8a977;color:#1d1b17;box-shadow:0 6px 14px -8px rgba(0,0,0,.6);cursor:pointer}#nueva .x{background:transparent;color:var(--bg);opacity:.7;padding:9px 10px;box-shadow:none}
 #aviso{position:absolute;left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--bg);color:var(--ink2);font:600 12.5px var(--font);box-shadow:0 8px 20px -10px rgba(0,0,0,.55);border:1px solid var(--line);white-space:nowrap;transition:opacity .4s}
 #aviso i{width:9px;height:9px;border-radius:50%;background:#e2b23c;box-shadow:0 0 0 3px rgba(226,178,60,.22)}
 #aviso.ok i{background:#3fae6a;box-shadow:0 0 0 3px rgba(63,174,106,.22)}
@@ -137,6 +139,7 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
   <iframe id="marco" title="App"></iframe>
   <div class="vfondo"></div>
   <div id="aviso" hidden><i></i><span></span></div>
+  <div id="nueva" hidden role="status"><span>Hay una versión nueva</span><button id="nueva-si">Actualizar</button><button class="x" id="nueva-no" aria-label="Más tarde">✕</button></div>
   <div id="cargando"><div><div class="spin"></div><span id="cmsg">Abriendo…</span></div></div>
 </section>
 <section id="docsv" hidden>
@@ -476,6 +479,7 @@ function mostrarApp(a, html){
 async function abrir(a){
   store.set('alm-theme', tema()); store.set('alm-tema', tema());   // la app abre con el mismo tema
   store.set('alm-ultima', JSON.stringify({id:a.id, t:Date.now()}));
+  ABIERTA = a; REVISADA = Date.now(); NUEVA = null; $('nueva').hidden = true;
   $('vtit').textContent = a.t; $('cmsg').textContent = 'Abriendo ' + a.t + '…';
   $('cargando').querySelector('.spin').hidden = false;
   $('cargando').hidden = false; $('vista').hidden = false; limpiarMarco();
@@ -490,11 +494,24 @@ async function abrir(a){
     if (!$('vista').hidden) { limpiarMarco(); $('cargando').hidden = false; $('cmsg').textContent = r.msg; $('cargando').querySelector('.spin').hidden = true; }
     return;
   }
-  if (r && r.ok && r.html) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); if (!abierta && !$('vista').hidden) mostrarApp(a, r.html); return; }   // si cambió, la versión nueva queda para la próxima
+  if (r && r.ok && r.html) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); if (!abierta && !$('vista').hidden) mostrarApp(a, r.html); else if (abierta) ofrecerNueva(a, r.html); return; }   // si cambió mientras se veía la copia guardada: barrita «Actualizar»
   if (!abierta) { $('cmsg').textContent = (r && r.msg) || 'No se pudo abrir.'; $('cargando').querySelector('.spin').hidden = true; }
 }
+// versión nueva de la app abierta: se ofrece con una barrita; nada se recarga solo
+let ABIERTA = null, NUEVA = null, REVISADA = 0;
+function ofrecerNueva(a, html){ if ($('vista').hidden || !ABIERTA || ABIERTA.id !== a.id) return; NUEVA = {a, html}; $('nueva').hidden = false; }
+$('nueva-si').onclick = () => { $('nueva').hidden = true; if (NUEVA && ABIERTA && NUEVA.a.id === ABIERTA.id) mostrarApp(NUEVA.a, NUEVA.html); NUEVA = null; };
+$('nueva-no').onclick = () => { $('nueva').hidden = true; };
+async function revisarVersion(){
+  if (!ABIERTA || $('vista').hidden || Date.now() - REVISADA < 60000) return; REVISADA = Date.now();
+  const a = ABIERTA, k = 'alm-ui-' + a.id; let c = null; try { c = JSON.parse((await caja.get(k)) || 'null'); } catch(e) {}
+  let r; try { r = await pedir({op:'ui', app:a.id, v: c && c.v}); } catch(e) { return; }
+  if (r && r.ok && r.html && (!c || r.v !== c.v)) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); ofrecerNueva(a, r.html); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarVersion(); });
+setInterval(revisarVersion, 5 * 60000);
 function cerrarApp(){
-  clearTimeout(avisoT); $('aviso').hidden = true;
+  clearTimeout(avisoT); $('aviso').hidden = true; $('nueva').hidden = true; NUEVA = null; ABIERTA = null;
   $('vista').hidden = true; limpiarMarco(); $('cargando').querySelector('.spin').hidden = false;
   const t = store.get('alm-theme'), t2 = store.get('alm-tema');   // por si cambió el tema adentro de la app
   const nuevo = [t, t2].find(x => (x === 'light' || x === 'dark') && x !== tema());
@@ -559,7 +576,7 @@ function arranque(){
     }).catch(() => mostrarLogin('Sin conexión. Probá de nuevo.', true));
   }
   const s = sesion();
-  if (s) { mostrarHome(s.p); marcarInicio(); if (app) abrir(app); return; }
+  if (s) { mostrarHome(s.p); marcarInicio(); if (app) { if (app.id === 'docs') abrirDocs(); else abrir(app); } return; }
   if (store.get('alm-email')) return irAGoogle(true);   // ya entró antes: renueva sin preguntar
   mostrarLogin();
 }
