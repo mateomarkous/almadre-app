@@ -88,6 +88,10 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
 #marco{flex:1;width:100%;border:0;background:var(--app-bg)}
 .vfondo{flex:none;height:env(safe-area-inset-bottom);background:var(--bg)}
 #nueva{position:fixed;left:12px;right:12px;max-width:520px;margin:0 auto;top:calc(54px + env(safe-area-inset-top));z-index:25;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-radius:16px;background:var(--ink);color:var(--bg);font:600 13.5px var(--font);box-shadow:0 14px 30px -12px rgba(0,0,0,.55)}
+#vence{position:fixed;left:12px;right:12px;max-width:520px;margin:0 auto;bottom:calc(16px + env(safe-area-inset-bottom));z-index:27;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 12px 12px 16px;border-radius:18px;background:var(--ink);color:var(--bg);font:600 13.5px var(--font);box-shadow:0 14px 30px -12px rgba(0,0,0,.6)}
+#vence span{flex:1 1 180px;line-height:1.35}#vence button{border:0;border-radius:999px;min-height:44px;padding:0 18px;font:700 14px var(--font);background:#c8a977;color:#1d1b17;cursor:pointer}#vence .x{background:transparent;color:var(--bg);border:1px solid rgba(255,255,255,.3)}
+.tile .globo{position:absolute;top:10px;right:34px;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:#c0392b;color:#fff;font:700 12px/22px var(--font);text-align:center;box-shadow:0 4px 10px -4px rgba(192,57,43,.7)}
+.dsec small{font-weight:500;letter-spacing:0;text-transform:none;margin-left:6px}
 #nueva span{flex:1}#nueva button{border:0;border-radius:999px;padding:9px 16px;font:700 13px var(--font);background:#c8a977;color:#1d1b17;box-shadow:0 6px 14px -8px rgba(0,0,0,.6);cursor:pointer}#nueva .x{background:transparent;color:var(--bg);opacity:.7;padding:9px 10px;box-shadow:none}
 #aviso{position:absolute;left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--bg);color:var(--ink2);font:600 12.5px var(--font);box-shadow:0 8px 20px -10px rgba(0,0,0,.55);border:1px solid var(--line);white-space:nowrap;transition:opacity .4s}
 #aviso i{width:9px;height:9px;border-radius:50%;background:#e2b23c;box-shadow:0 0 0 3px rgba(226,178,60,.22)}
@@ -149,6 +153,7 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
   <div class="vbar"><button id="dvolver" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Inicio</button><b>Documentación y ayuda</b></div>
   <div class="dwrap" id="dcont"></div>
 </section>
+<div id="vence" hidden role="alert"><span>Tu sesión venció. Lo que estabas haciendo queda esperando.</span><button id="vence-si">Volver a entrar</button><button class="x" id="vence-aca" hidden>Entrar acá</button></div>
 <div id="nueva" hidden role="status"><span>Hay una versión nueva</span><button id="nueva-si">Actualizar</button><button class="x" id="nueva-no" aria-label="Más tarde">✕</button></div>
 <div id="cartel" hidden role="status"><i></i><span></span></div>
 <div id="sheet" hidden></div>
@@ -193,10 +198,13 @@ function leerVuelta(){
   history.replaceState(null, '', REDIRECT);
   if (h.get('error')) return {error:h.get('error')};
   const tok = h.get('id_token'), st = h.get('state');
-  if (!tok || st !== sessionStorage.getItem('alm-st')) return {error:'state'};
+  let pop = null; try { pop = JSON.parse(store.get('alm-pop') || 'null'); } catch(e) {}   // ventanita «Volver a entrar»
+  if (pop && !(Date.now() - pop.t < 6e5)) pop = null;
+  const esPop = !!(pop && st && st === pop.st);
+  if (!tok || !(esPop || st === sessionStorage.getItem('alm-st'))) return {error:'state'};
   const p = decode(tok);
-  if (!p || p.aud !== CLIENT_ID || p.nonce !== sessionStorage.getItem('alm-nonce')) return {error:'token'};
-  sessionStorage.removeItem('alm-st'); sessionStorage.removeItem('alm-nonce');
+  if (!p || p.aud !== CLIENT_ID || p.nonce !== (esPop ? pop.nonce : sessionStorage.getItem('alm-nonce'))) return {error:'token'};
+  sessionStorage.removeItem('alm-st'); sessionStorage.removeItem('alm-nonce'); if (esPop) store.del('alm-pop');
   return {tok, p};
 }
 function sesion(){
@@ -218,11 +226,41 @@ async function api(body){
     }
   }
 }
-// Pide algo a la puerta con la sesión. Si la sesión venció, vuelve a entrar con Google.
+// Pide algo a la puerta con la sesión. Si la sesión venció en el inicio, vuelve a entrar con Google.
+// Si venció con una app abierta, no se sale: aparece «Volver a entrar», lo pedido espera y, al entrar de nuevo
+// (en una ventanita de Google), se reintenta solo. Así no se pierde lo que se estaba cargando.
+let RENUEVA = null;
+const appAbierta = () => !$('vista').hidden && !!store.get('alm-perfil');
+function esperarSesion(){
+  if (!RENUEVA) { RENUEVA = {cola:[]}; $('vence-aca').hidden = true; $('vence').hidden = false; }
+  return new Promise(ok => RENUEVA.cola.push(ok));
+}
+function sesionRenovada(){
+  if (!RENUEVA || !sesion()) return;
+  const c = RENUEVA.cola; RENUEVA = null; $('vence').hidden = true; cartel('Listo, volviste a entrar'); c.forEach(f => f());
+}
+function renovarSesion(){
+  const st = rnd(), nonce = rnd(); store.set('alm-pop', JSON.stringify({st, nonce, t:Date.now()}));
+  const q = new URLSearchParams({client_id:CLIENT_ID, redirect_uri:REDIRECT, response_type:'id_token', scope:'openid email profile', nonce, state:st});
+  const hint = store.get('alm-email'); if (hint) q.set('login_hint', hint); else q.set('prompt', 'select_account');
+  let w = null; try { w = window.open('https://accounts.google.com/o/oauth2/v2/auth?' + q, 'alm-login', 'popup,width=480,height=640'); } catch(e) {}
+  if (!w) { irAGoogle(!!hint); return; }   // sin ventanita: entra en esta misma pantalla
+  setTimeout(() => { if (RENUEVA) $('vence-aca').hidden = false; }, 4000);   // por si la ventanita no vuelve sola
+}
+$('vence-si').onclick = renovarSesion;
+$('vence-aca').onclick = () => { marcarUso(); irAGoogle(true); };
+window.addEventListener('storage', e => { if (e.key === 'alm-ses' && e.newValue) sesionRenovada(); });
+window.addEventListener('message', e => { if (e.origin === location.origin && e.data === 'alm-ses') sesionRenovada(); });
+window.addEventListener('focus', sesionRenovada);
 async function pedir(body){
-  const s = sesion(); if (!s) { irAGoogle(true); return new Promise(()=>{}); }
+  const s = sesion();
+  if (!s) { if (appAbierta()) { await esperarSesion(); return pedir(body); } irAGoogle(true); return new Promise(()=>{}); }
   const r = await api(Object.assign({ses:s.ses}, body));
-  if (r && r.error === 'sesion') { store.del('alm-ses'); irAGoogle(true); return new Promise(()=>{}); }
+  if (r && r.error === 'sesion') {
+    if (store.get('alm-ses') === s.ses) store.del('alm-ses');
+    if (appAbierta()) { await esperarSesion(); return pedir(body); }
+    irAGoogle(true); return new Promise(()=>{});
+  }
   return r;
 }
 // ---------- Datos al instante ----------
@@ -329,7 +367,17 @@ ponerTema(tema(), false);
 
 // ---------- Inicio: solo las apps a las que la cuenta tiene acceso, en el orden que eligió ----------
 let PERFIL = null;
-const kApps = () => 'alm-apps-' + PERFIL.email, kOrden = () => 'alm-orden-' + PERFIL.email;
+const kApps = () => 'alm-apps-' + PERFIL.email, kOrden = () => 'alm-orden-' + PERFIL.email, kPend = () => 'alm-pend-' + PERFIL.email;
+// Globitos: cuántas cosas esperan a esta persona en cada app (NC para aprobar, solicitudes nuevas o que piden información)
+function pintarGlobos(){
+  let p = {}; try { p = JSON.parse(store.get(kPend()) || '{}') || {}; } catch(e) {}
+  $('grid').querySelectorAll('.tile[data-app]').forEach(t => {
+    let g = t.querySelector('.globo'); const n = Number(p[t.dataset.app] || 0);
+    if (!n) { if (g) g.remove(); return; }
+    if (!g) { g = document.createElement('span'); g.className = 'globo'; t.appendChild(g); }
+    g.textContent = n > 99 ? '99+' : String(n); g.setAttribute('aria-label', n + ' pendientes');
+  });
+}
 function ordenar(ids){
   let o = []; try { o = JSON.parse(store.get(kOrden()) || '[]'); } catch(e) {}
   const pos = id => { const i = o.indexOf(id); return i < 0 ? (id === 'docs' ? 999 : 100 + APPS.findIndex(a => a.id === id)) : i; };
@@ -342,6 +390,7 @@ function pintarApps(ids){
   if (lista.length < 2) { g.innerHTML = '<div class="vacio">Tu cuenta todavía no tiene acceso a ninguna app.<br>Pedile acceso a Mateo.</div>'; $('ayuda').hidden = true; return; }
   g.innerHTML = lista.map(a => '<button class="tile" type="button" data-app="'+a.id+'"><svg class="dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg><span class="ic">'+ico(a.ic)+'</span><span><b>'+a.t+'</b><small>'+a.s+'</small></span></button>').join('');
   $('ayuda').hidden = lista.length < 2;
+  pintarGlobos();
 }
 let appsPend = null;
 function cargarApps(){
@@ -350,6 +399,7 @@ function cargarApps(){
     appsPend = null;
     if (!r || !r.ok) return;
     const antes = store.get(kApps()); store.set(kApps(), JSON.stringify(r.apps));
+    if (r.pend) { store.set(kPend(), JSON.stringify(r.pend)); if ($('vista').hidden && !arr) pintarGlobos(); }
     APPS.forEach(a => { if (a.id !== 'docs' && !r.apps.includes(a.id)) borrarCopias(a.id); });   // acceso quitado: fuera las copias
     if (antes !== JSON.stringify(r.apps) && $('vista').hidden && !arr) pintarApps(r.apps);
     adelantarDatos(r.apps);
@@ -437,11 +487,21 @@ function pintarDocs(d){
   const fila = x => '<a class="drow" target="_blank" rel="noopener" href="'+encodeURI(x.url)+'"><span class="ic">'+ico(IC_DOC[x.tipo] || IC_DOC.doc)+'</span><span><b></b><small></small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
   const c = $('dcont');
   if (!d) { c.innerHTML = '<div class="dnota" style="margin-top:40px"><div class="spin" style="width:30px;height:30px;border-radius:50%;border:3px solid rgba(200,169,119,.2);border-top-color:var(--gold);animation:gira 1s linear infinite;margin:0 auto 12px"></div>Cargando…</div>'; return; }
+  // Documentación agrupada por app: «Stock · Manual» va bajo «Stock» como «Manual»; lo que no dice de qué app es, en «General»
+  const grupos = [], gr = {};
+  d.docs.forEach(x => {
+    const m = String(x.titulo || '').split(' · '), app = m.length > 1 ? m[0].trim() : 'General';
+    if (!gr[app]) { gr[app] = {app, items:[]}; grupos.push(gr[app]); }
+    gr[app].items.push(Object.assign({}, x, {corto: m.length > 1 ? m.slice(1).join(' · ') : x.titulo}));
+  });
+  grupos.sort((a, b) => (a.app === 'General' ? -1 : 0) - (b.app === 'General' ? -1 : 0));
+  const escH = t => String(t).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[ch]);
+  grupos.forEach(g => g.esc = escH(g.app));
   c.innerHTML = '<div class="dsec">Asistentes de IA</div><div class="dlist" id="dl1">'+d.agentes.map(x => fila(Object.assign({tipo:'ia'}, x))).join('')+'</div>'
-    + '<div class="dsec">Documentación</div><div class="dlist" id="dl2">'+d.docs.map(fila).join('')+'</div>'
+    + grupos.map(g => '<div class="dsec">'+g.esc+'</div><div class="dlist">'+g.items.map(fila).join('')+'</div>').join('')
     + '<p class="dnota">Se abren con tu cuenta de Google: cada documento sigue pidiendo su permiso.</p>';
-  const todos = d.agentes.concat(d.docs);
-  c.querySelectorAll('.drow').forEach((a, i) => { a.querySelector('b').textContent = todos[i].titulo; a.querySelector('small').textContent = todos[i].desc || ''; });
+  const todos = d.agentes.concat(...grupos.map(g => g.items));
+  c.querySelectorAll('.drow').forEach((a, i) => { a.querySelector('b').textContent = todos[i].corto || todos[i].titulo; a.querySelector('small').textContent = todos[i].desc || ''; });
 }
 function abrirDocs(){
   history.pushState({app:'docs'}, '', '#docs');
@@ -578,7 +638,7 @@ function cerrarApp(){
   const t = store.get('alm-theme'), t2 = store.get('alm-tema');   // por si cambió el tema adentro de la app
   const nuevo = [t, t2].find(x => (x === 'light' || x === 'dark') && x !== tema());
   if (nuevo) ponerTema(nuevo);
-  if (PERFIL) { let ids = null; try { ids = JSON.parse(store.get(kApps()) || 'null'); } catch(e) {} if (ids) pintarApps(ids); }
+  if (PERFIL) { let ids = null; try { ids = JSON.parse(store.get(kApps()) || 'null'); } catch(e) {} if (ids) pintarApps(ids); cargarApps(); }   // al volver al inicio, los globitos se ponen al día
 }
 // «Inicio» cierra al toque (un solo toque), sin depender del historial del navegador
 function alInicio(){ store.del('alm-ultima'); const habia = !$('vista').hidden || !$('docsv').hidden; if (!$('vista').hidden) cerrarApp(); $('docsv').hidden = true; if (habia && history.state && history.state.app) history.back(); else if (location.hash) history.replaceState(null, '', REDIRECT); }
@@ -638,6 +698,7 @@ function arranque(){
       if (!r || !r.ok) return mostrarLogin((r && r.msg) || 'No se pudo iniciar sesión.', true);
       const perfil = {email:r.email, name:v.p.name, given_name:v.p.given_name, picture:v.p.picture};
       store.set('alm-ses', r.ses); store.set('alm-perfil', JSON.stringify(perfil)); store.set('alm-email', r.email); store.del('alm-tok');
+      if (window.opener && !window.opener.closed) { try { window.opener.postMessage('alm-ses', location.origin); } catch(e) {} setTimeout(() => { try { window.close(); } catch(e) {} }, 300); }   // ventanita «Volver a entrar»
       mostrarHome(perfil); marcarInicio();
     }).catch(() => mostrarLogin('Sin conexión. Probá de nuevo.', true));
   }
