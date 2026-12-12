@@ -80,10 +80,14 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
 .vbar{flex:none;display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 12px 6px;background:var(--bg);border-bottom:1px solid var(--line)}
 .vbar button{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 12px 0 6px;border:0;border-radius:12px;background:transparent;color:var(--gold);font:600 15px var(--font);cursor:pointer}
 .vbar button svg{width:22px;height:22px}
-.vbar b{font:500 15px var(--head);color:var(--ink2);margin-left:auto;margin-right:auto;transform:translateX(-30px)}
+.vbar b{font:500 15px var(--head);color:var(--ink2);margin-left:auto;margin-right:auto;transform:translateX(-26px)}
+.vbar button.buscar{width:36px;height:36px;padding:0;justify-content:center;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 14px -10px rgba(0,0,0,.5)}
+.vbar button.buscar svg{width:18px;height:18px}.vbar button.buscar.gira svg{animation:gira 1s linear infinite}
+#cartel{position:fixed;left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%);z-index:26;display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:var(--bg);color:var(--ink2);font:600 13px var(--font);box-shadow:0 10px 24px -10px rgba(0,0,0,.55);border:1px solid var(--line);white-space:nowrap;transition:opacity .4s}
+#cartel i{width:9px;height:9px;border-radius:50%;background:#3fae6a;box-shadow:0 0 0 3px rgba(63,174,106,.22)}#cartel.err i{background:#d9534f;box-shadow:0 0 0 3px rgba(217,83,79,.22)}#cartel.fuera{opacity:0}
 #marco{flex:1;width:100%;border:0;background:var(--app-bg)}
 .vfondo{flex:none;height:env(safe-area-inset-bottom);background:var(--bg)}
-#nueva{position:absolute;left:12px;right:12px;top:calc(54px + env(safe-area-inset-top));z-index:4;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-radius:16px;background:var(--ink);color:var(--bg);font:600 13.5px var(--font);box-shadow:0 14px 30px -12px rgba(0,0,0,.55)}
+#nueva{position:fixed;left:12px;right:12px;max-width:520px;margin:0 auto;top:calc(54px + env(safe-area-inset-top));z-index:25;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-radius:16px;background:var(--ink);color:var(--bg);font:600 13.5px var(--font);box-shadow:0 14px 30px -12px rgba(0,0,0,.55)}
 #nueva span{flex:1}#nueva button{border:0;border-radius:999px;padding:9px 16px;font:700 13px var(--font);background:#c8a977;color:#1d1b17;box-shadow:0 6px 14px -8px rgba(0,0,0,.6);cursor:pointer}#nueva .x{background:transparent;color:var(--bg);opacity:.7;padding:9px 10px;box-shadow:none}
 #aviso{position:absolute;left:50%;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--bg);color:var(--ink2);font:600 12.5px var(--font);box-shadow:0 8px 20px -10px rgba(0,0,0,.55);border:1px solid var(--line);white-space:nowrap;transition:opacity .4s}
 #aviso i{width:9px;height:9px;border-radius:50%;background:#e2b23c;box-shadow:0 0 0 3px rgba(226,178,60,.22)}
@@ -135,17 +139,18 @@ h2{font:300 26px/1.2 var(--head);margin:0 4px 4px}
   <p class="ayuda" id="ayuda" hidden>Mantené apretada una app para moverla de lugar.</p>
 </section>
 <section id="vista" hidden>
-  <div class="vbar"><button id="volver" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Inicio</button><b id="vtit"></b></div>
+  <div class="vbar"><button id="volver" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Inicio</button><b id="vtit"></b><button class="buscar" id="buscar" type="button" aria-label="Buscar actualización" title="Buscar actualización"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg></button></div>
   <iframe id="marco" title="App"></iframe>
   <div class="vfondo"></div>
   <div id="aviso" hidden><i></i><span></span></div>
-  <div id="nueva" hidden role="status"><span>Hay una versión nueva</span><button id="nueva-si">Actualizar</button><button class="x" id="nueva-no" aria-label="Más tarde">✕</button></div>
   <div id="cargando"><div><div class="spin"></div><span id="cmsg">Abriendo…</span></div></div>
 </section>
 <section id="docsv" hidden>
   <div class="vbar"><button id="dvolver" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Inicio</button><b>Documentación y ayuda</b></div>
   <div class="dwrap" id="dcont"></div>
 </section>
+<div id="nueva" hidden role="status"><span>Hay una versión nueva</span><button id="nueva-si">Actualizar</button><button class="x" id="nueva-no" aria-label="Más tarde">✕</button></div>
+<div id="cartel" hidden role="status"><i></i><span></span></div>
 <div id="sheet" hidden></div>
 <script>
 // ----------------------------------------------------------------------------
@@ -469,7 +474,8 @@ function limpiarMarco(){ const f = document.createElement('iframe'); f.id = 'mar
 // Estilo común moderno para todas las apps dentro de la app «Almadre» (va al final, así manda sobre el de cada app)
 const MOVIL_CSS = "/* Capa de estilo de la app \u00abAlmadre\u00bb (solo celular, solo dentro de la app). No cambia datos ni funciones. */\n:root{--page:#f4f1ea;--surface:#fff;--ink:#26241f;--ink-2:#4d4a43;--muted:#7b766b;--line:rgba(40,35,25,.10);\n  --wash:rgba(200,169,119,.12);--info-bg:#f3eee4;--mark:#a8813f;--gold:#c8a977;--gold-d:#a8813f;\n  --sh:0 12px 26px -16px rgba(70,55,30,.38),0 1px 2px rgba(70,55,30,.06);--sh-h:0 16px 32px -14px rgba(70,55,30,.42);\n  --btn-sh:0 6px 14px -8px rgba(70,55,30,.45);--r-card:20px;--r-in:14px}\n:root[data-theme=\"dark\"]{--page:#141a17;--surface:#1f2723;--ink:#f2efe8;--ink-2:#c9c4b8;--muted:#8f8a7f;--line:rgba(255,255,255,.08);\n  --grid:#2a332e;--axis:#3a443e;--wash:rgba(200,169,119,.10);--info-bg:#222b26;--mark:#c8a977;--mark-soft:#3d3626;\n  --sh:0 14px 30px -18px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.04);--sh-h:0 18px 36px -14px rgba(0,0,0,.9);\n  --btn-sh:0 6px 16px -8px rgba(0,0,0,.8)}\nhtml,body{background:var(--page)!important}\n/* encabezado propio de cada app: el t\u00edtulo ya est\u00e1 arriba (\u00ab\u2039 Inicio\u00bb), as\u00ed que se saca el logo repetido */\nheader.top{background:var(--page)!important;border-bottom:0!important;box-shadow:none!important;backdrop-filter:none!important}\nheader.top .brand,header.top>.top-in>svg,header.top .top-in>a>svg,header.top .ttl{display:none!important}\nheader.top:not(:has(button:not([hidden]),select,input)){display:none!important}\n/* botones: pastillas con sombra suave */\nbutton:not(.m-emp):not(.m-card):not(.m-sol):not(.card-op):not(.m-act):not(.m-item):not(.chip):not(.m-row),.btn,a.btn,input[type=button],input[type=submit]{border-radius:999px!important}\nbutton.m-emp,button.m-card,button.m-sol,button.card-op,button.m-act{border-radius:var(--r-card)!important;box-shadow:var(--sh)!important;border-color:var(--line)!important}\n.btn,a.btn,#why-x,.m-x,button.lnk{box-shadow:var(--btn-sh)}\n#why-x,.m-x{background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line)!important;font-weight:600;height:38px;padding:0 16px!important}\n/* campos */\ninput:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea,.pin{border-radius:var(--r-in)!important}\n/* tarjetas y paneles */\n.panel,.card,.kpi,.m-card,.m-sol,.m-kpi,.calc,.why-sec,.tile,.box,.stat,section.card{border-radius:var(--r-card)!important;box-shadow:var(--sh)!important;border-color:var(--line)!important}\n/* hoja \u00ab\u00bfPor qu\u00e9 vari\u00f3?\u00bb y hojas de men\u00fa */\n#why{background:var(--page)!important}\n#why-card{background:var(--page)!important;border:0!important;border-radius:0!important;box-shadow:none!important}\n#why-card::before{display:none!important}\n#why-x{top:12px!important;right:14px!important}\n.why-hero{background:var(--surface)!important;border-radius:var(--r-card)!important;box-shadow:var(--sh)!important;border:1px solid var(--line)!important}\n.why-ul{padding:0!important;margin:16px 0!important;display:grid;gap:10px}\n.why-ul li{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px!important;box-shadow:var(--sh);list-style:none}\n.why-sec{background:var(--surface);border:1px solid var(--line);padding:14px 14px 8px!important;margin-top:14px!important}\n.why-sec h4{margin-top:0!important}\n.why-t{width:100%}\n#msheet,.m-sheet,.sheet{border-radius:24px 24px 0 0!important;box-shadow:0 -18px 40px -12px rgba(0,0,0,.45)!important}\n.m-item{border-radius:0!important}\n/* barra de abajo */\n.mnav,nav.mnav,nav.bnav{background:var(--surface)!important;border-top:1px solid var(--line)!important;box-shadow:0 -10px 24px -18px rgba(0,0,0,.35)!important}\n\n/* avisos */\n.hint,.note,.alert,.info,.warn,.msg,.banner,.empty,.notice,.callout{border-radius:16px!important}\n.calc>div{border-radius:14px!important}\n.mact{border-radius:20px!important;box-shadow:var(--sh)!important;border-color:var(--line)!important}\n.bar{border-radius:20px 20px 0 0!important;box-shadow:0 -12px 26px -18px rgba(0,0,0,.45)!important;border-color:var(--line)!important}\n.m-row.m-hi,.m-row.m-res{border-radius:12px!important}\n";
 const conEstilo = html => { const st = '<style id="alm-movil">' + MOVIL_CSS + '</style>'; const i = html.toLowerCase().lastIndexOf('</body>'); return i < 0 ? html + st : html.slice(0, i) + st + html.slice(i); };
-function mostrarApp(a, html){
+function mostrarApp(a, html, v){
+  MOSTRADA = v || null;   // versión de pantalla que se está viendo (para volver a ofrecer la nueva si se cerró la barrita)
   // iframe nuevo cada vez, con el contenido puesto ANTES de agregarlo: así el iPhone no suma pasos al «atrás»
   const f = document.createElement('iframe'); f.id = 'marco'; f.title = 'App'; f.allow = 'geolocation';   // el modo chofer de Mapas comparte la ubicación
   f.onload = () => $('cargando').hidden = true;
@@ -479,14 +485,14 @@ function mostrarApp(a, html){
 async function abrir(a){
   store.set('alm-theme', tema()); store.set('alm-tema', tema());   // la app abre con el mismo tema
   store.set('alm-ultima', JSON.stringify({id:a.id, t:Date.now()}));
-  ABIERTA = a; REVISADA = Date.now(); NUEVA = null; $('nueva').hidden = true;
+  ABIERTA = a; REVISADA = Date.now(); if (!(NUEVA && NUEVA.cascara)) { NUEVA = null; $('nueva').hidden = true; }
   $('vtit').textContent = a.t; $('cmsg').textContent = 'Abriendo ' + a.t + '…';
   $('cargando').querySelector('.spin').hidden = false;
   $('cargando').hidden = false; $('vista').hidden = false; limpiarMarco();
   history.pushState({app:a.id}, '', '#' + a.id);
   const k = 'alm-ui-' + a.id; let c = null; try { c = JSON.parse((await caja.get(k)) || 'null'); } catch(e) {}
   const abierta = !!(c && c.html);
-  if (abierta) mostrarApp(a, c.html);   // al instante con la pantalla guardada; los datos igual los controla la planilla
+  if (abierta) mostrarApp(a, c.html, c.v);   // al instante con la pantalla guardada; los datos igual los controla la planilla
   let r;
   try { r = await pedir({op:'ui', app:a.id, v: c && c.v}); } catch(e) { r = {error:'red', msg:'Sin conexión. Probá de nuevo.'}; }
   if (r && r.error === 'sinAcceso') {
@@ -494,28 +500,80 @@ async function abrir(a){
     if (!$('vista').hidden) { limpiarMarco(); $('cargando').hidden = false; $('cmsg').textContent = r.msg; $('cargando').querySelector('.spin').hidden = true; }
     return;
   }
-  if (r && r.ok && r.html) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); if (!abierta && !$('vista').hidden) mostrarApp(a, r.html); else if (abierta) ofrecerNueva(a, r.html); return; }   // si cambió mientras se veía la copia guardada: barrita «Actualizar»
+  if (r && r.ok && r.html) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); if (!abierta && !$('vista').hidden) mostrarApp(a, r.html, r.v); else if (abierta) ofrecerNueva(a, r.html, r.v); return; }   // si cambió mientras se veía la copia guardada: barrita «Actualizar»
   if (!abierta) { $('cmsg').textContent = (r && r.msg) || 'No se pudo abrir.'; $('cargando').querySelector('.spin').hidden = true; }
 }
-// versión nueva de la app abierta: se ofrece con una barrita; nada se recarga solo
-let ABIERTA = null, NUEVA = null, REVISADA = 0;
-function ofrecerNueva(a, html){ if ($('vista').hidden || !ABIERTA || ABIERTA.id !== a.id) return; NUEVA = {a, html}; $('nueva').hidden = false; }
-$('nueva-si').onclick = () => { $('nueva').hidden = true; if (NUEVA && ABIERTA && NUEVA.a.id === ABIERTA.id) mostrarApp(NUEVA.a, NUEVA.html); NUEVA = null; };
-$('nueva-no').onclick = () => { $('nueva').hidden = true; };
-async function revisarVersion(){
-  if (!ABIERTA || $('vista').hidden || Date.now() - REVISADA < 60000) return; REVISADA = Date.now();
-  const a = ABIERTA, k = 'alm-ui-' + a.id; let c = null; try { c = JSON.parse((await caja.get(k)) || 'null'); } catch(e) {}
-  let r; try { r = await pedir({op:'ui', app:a.id, v: c && c.v}); } catch(e) { return; }
-  if (r && r.ok && r.html && (!c || r.v !== c.v)) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); ofrecerNueva(a, r.html); }
+// Versión nueva: de la pantalla de la app abierta o de la app «Almadre» misma (esta página).
+// Se revisa solo con la app a la vista: al abrir, al volver a la app y cada 5 min; nada corre en segundo plano.
+// Si se cierra la barrita con ✕, vuelve a aparecer en la próxima revisión mientras siga la versión vieja.
+// Botón «Buscar actualización» (barra de la app y menú de la cuenta): revisa en el momento y, si hay, actualiza.
+let ABIERTA = null, NUEVA = null, REVISADA = 0, MOSTRADA = null, CASCARA = null;
+function ofrecerNueva(a, html, v){ if (NUEVA && NUEVA.cascara) return; if ($('vista').hidden || !ABIERTA || ABIERTA.id !== a.id) return; NUEVA = {a, html, v}; $('nueva').hidden = false; }
+function aplicarNueva(){
+  const n = NUEVA; $('nueva').hidden = true; NUEVA = null; if (!n) return;
+  if (n.cascara) { marcarUso(); location.reload(); return; }   // la app «Almadre» se recarga y vuelve a la app abierta
+  if (ABIERTA && n.a.id === ABIERTA.id) mostrarApp(n.a, n.html, n.v);
 }
+$('nueva-si').onclick = aplicarNueva;
+$('nueva-no').onclick = () => { $('nueva').hidden = true; };
+// huella de esta página (index.html): se toma al abrir y se compara con la publicada; pide solo «¿cambió?» (sin bajar todo si no cambió)
+async function huellaCascara(){
+  const t = await (await fetch('./index.html', {cache:'no-cache'})).text();
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return Array.from(new Uint8Array(d).slice(0, 12)).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function cascaraNueva(){
+  try { const h = await huellaCascara(); if (!CASCARA) { CASCARA = h; return false; } return h !== CASCARA; } catch(e) { return null; }
+}
+setTimeout(() => { if (!CASCARA) cascaraNueva(); }, 4000);
+// devuelve 'nueva', 'igual' o 'error'
+async function revisarVersion(manual){
+  if (document.visibilityState !== 'visible' && !manual) return 'igual';
+  if (!manual && Date.now() - REVISADA < 60000) return 'igual'; REVISADA = Date.now();
+  let hay = false, err = false;
+  const casc = await cascaraNueva();
+  if (casc === null) err = true;
+  if (casc) {
+    if (ABIERTA && !$('vista').hidden) {   // deja bajada también la pantalla nueva de la app abierta, así al recargar abre directo con ella
+      const a = ABIERTA, k = 'alm-ui-' + a.id; let c = null; try { c = JSON.parse((await caja.get(k)) || 'null'); } catch(e) {}
+      try { const r = await pedir({op:'ui', app:a.id, v: c && c.v}); if (r && r.ok && r.html) await caja.set(k, JSON.stringify({v:r.v, html:r.html})); } catch(e) {}
+    }
+    NUEVA = {cascara:true}; $('nueva').hidden = false; return 'nueva';
+  }
+  if (ABIERTA && !$('vista').hidden) {
+    const a = ABIERTA, k = 'alm-ui-' + a.id; let c = null; try { c = JSON.parse((await caja.get(k)) || 'null'); } catch(e) {}
+    if (c && c.html && MOSTRADA && c.v !== MOSTRADA) { ofrecerNueva(a, c.html, c.v); hay = true; }   // ya estaba bajada pero se sigue viendo la vieja
+    else {
+      let r; try { r = await pedir({op:'ui', app:a.id, v: c && c.v}); } catch(e) { r = null; }
+      if (!r || !r.ok) err = true;
+      else if (r.html && (!c || r.v !== c.v)) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); if (ABIERTA === a) { ofrecerNueva(a, r.html, r.v); hay = true; } }
+    }
+  }
+  return hay ? 'nueva' : err ? 'error' : 'igual';
+}
+let cartelT = null;
+function cartel(texto, error){
+  const el = $('cartel'); clearTimeout(cartelT); el.className = error ? 'err' : ''; el.querySelector('span').textContent = texto; el.hidden = false;
+  cartelT = setTimeout(() => { el.classList.add('fuera'); cartelT = setTimeout(() => { el.hidden = true; el.classList.remove('fuera'); }, 450); }, 2600);
+}
+let BUSCANDO = false;
+async function buscarAhora(){
+  if (BUSCANDO) return; BUSCANDO = true; $('buscar').classList.add('gira');
+  let res = 'error'; try { res = await revisarVersion(true); } catch(e) {}
+  BUSCANDO = false; $('buscar').classList.remove('gira');
+  if (res === 'nueva') { cartel('Actualizando a la versión nueva…'); aplicarNueva(); }
+  else if (res === 'igual') cartel('Ya tenés la última versión');
+  else cartel('Sin conexión. Probá de nuevo.', true);
+}
+$('buscar').onclick = buscarAhora;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarVersion(); });
 // guarda cuándo se usó por última vez la app abierta (para decidir si al reabrir vuelve a ella o al inicio)
 const marcarUso = () => { if (ABIERTA && !$('vista').hidden) store.set('alm-ultima', JSON.stringify({id:ABIERTA.id, t:Date.now()})); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') marcarUso(); });
 window.addEventListener('pagehide', marcarUso);
-setInterval(revisarVersion, 5 * 60000);
+setInterval(() => revisarVersion(), 5 * 60000);   // solo hace algo con la app a la vista
 function cerrarApp(){
-  clearTimeout(avisoT); $('aviso').hidden = true; $('nueva').hidden = true; NUEVA = null; ABIERTA = null;
+  clearTimeout(avisoT); $('aviso').hidden = true; if (!(NUEVA && NUEVA.cascara)) { $('nueva').hidden = true; NUEVA = null; } ABIERTA = null; MOSTRADA = null;
   $('vista').hidden = true; limpiarMarco(); $('cargando').querySelector('.spin').hidden = false;
   const t = store.get('alm-theme'), t2 = store.get('alm-tema');   // por si cambió el tema adentro de la app
   const nuevo = [t, t2].find(x => (x === 'light' || x === 'dark') && x !== tema());
@@ -537,11 +595,12 @@ window.addEventListener('popstate', e => {
 window.addEventListener('pageshow', e => { if (e.persisted && history.length > 1 && $('vista').hidden && $('docsv').hidden) history.back(); });
 function cuenta(){
   const s = sesion(); const sh = $('sheet');
-  sh.innerHTML = '<div class="sh"><div class="grab"></div><p>Sesión iniciada con</p><div class="em"></div><button class="b2" id="cambiar">Usar otra cuenta</button><button class="b2" id="salir">Salir</button><button class="b2 gold" id="cerrar">Listo</button></div>';
+  sh.innerHTML = '<div class="sh"><div class="grab"></div><p>Sesión iniciada con</p><div class="em"></div><button class="b2" id="buscar2">Buscar actualización</button><button class="b2" id="cambiar">Usar otra cuenta</button><button class="b2" id="salir">Salir</button><button class="b2 gold" id="cerrar">Listo</button></div>';
   sh.querySelector('.em').textContent = s ? s.p.email : '';
   sh.hidden = false;
   sh.onclick = e => { if (e.target === sh) sh.hidden = true; };
   $('cerrar').onclick = () => sh.hidden = true;
+  $('buscar2').onclick = () => { sh.hidden = true; buscarAhora(); };
   $('cambiar').onclick = () => { salirTodo(); irAGoogle(false); };
   $('salir').onclick = () => { salirTodo(); store.del('alm-email'); sh.hidden = true; mostrarLogin('Saliste de la app.'); };
 }
