@@ -490,7 +490,7 @@ function pintarDocs(d){
   // Documentación agrupada por app: «Stock · Manual» va bajo «Stock» como «Manual»; lo que no dice de qué app es, en «General»
   const grupos = [], gr = {};
   d.docs.forEach(x => {
-    const m = String(x.titulo || '').split(' · '), app = m.length > 1 ? m[0].trim() : 'General';
+    const m = String(x.titulo || '').split(' · '), p = m.length > 1 ? m[0].trim() : 'General', app = p === 'EE.RR.' ? 'EE.RR. y Hub' : p;   // igual que el Hub
     if (!gr[app]) { gr[app] = {app, items:[]}; grupos.push(gr[app]); }
     gr[app].items.push(Object.assign({}, x, {corto: m.length > 1 ? m.slice(1).join(' · ') : x.titulo}));
   });
