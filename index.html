@@ -509,6 +509,10 @@ async function revisarVersion(){
   if (r && r.ok && r.html && (!c || r.v !== c.v)) { caja.set(k, JSON.stringify({v:r.v, html:r.html})); ofrecerNueva(a, r.html); }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarVersion(); });
+// guarda cuándo se usó por última vez la app abierta (para decidir si al reabrir vuelve a ella o al inicio)
+const marcarUso = () => { if (ABIERTA && !$('vista').hidden) store.set('alm-ultima', JSON.stringify({id:ABIERTA.id, t:Date.now()})); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') marcarUso(); });
+window.addEventListener('pagehide', marcarUso);
 setInterval(revisarVersion, 5 * 60000);
 function cerrarApp(){
   clearTimeout(avisoT); $('aviso').hidden = true; $('nueva').hidden = true; NUEVA = null; ABIERTA = null;
@@ -557,9 +561,12 @@ $('av').onclick = cuenta;
 })();
 function arranque(){
   if (arranque.hecho) return; arranque.hecho = true;
-  // vuelve a la app que estaba abierta (por la dirección o porque se cerró sin pasar por «Inicio», en las últimas 12 h)
+  // vuelve a la app que estaba abierta solo si se usó hace menos de 30 min (o si Mapas quedó en modo chofer, hasta 24 h); si no, abre en el inicio
   let ult = null; try { ult = JSON.parse(store.get('alm-ultima') || 'null'); } catch(e) {}
-  const id = /^#[a-z0-9-]+$/i.test(location.hash) ? location.hash.slice(1) : (ult && Date.now() - ult.t < 432e5 ? ult.id : '');
+  const reciente = !!(ult && Date.now() - ult.t < 18e5);
+  let chofer = false; try { const e = JSON.parse(store.get('alm-mapas-estado') || 'null'); chofer = !!(ult && ult.id === 'mapas' && e && e.rep && e.rep.chofer && Date.now() - e.t < 864e5); } catch(e) {}
+  const hid = /^#[a-z0-9-]+$/i.test(location.hash) ? location.hash.slice(1) : '';
+  const id = hid && !(ult && ult.id === hid && !reciente && !chofer) ? hid : (ult && (reciente || chofer) ? ult.id : '');
   const app = id ? APPS.find(x => x.id === id && x.listo) : null;
   const v = leerVuelta();
   if (v && v.error) {
